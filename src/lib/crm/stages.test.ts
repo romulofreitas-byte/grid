@@ -51,7 +51,7 @@ describe("planDeleteStage", () => {
     ).toEqual({ ok: true, moveToStageId: null });
   });
 
-  it("blocks deleting a first-mile or Descartado faixa", () => {
+  it("deletes Entrada when another faixa remains", () => {
     expect(
       planDeleteStage({
         stages: [
@@ -61,9 +61,6 @@ describe("planDeleteStage", () => {
         stageId: "a",
         dealCount: 0,
       }),
-    ).toEqual({
-      ok: false,
-      error: "Esta etapa faz parte da ficha. Dá para renomear, não apagar.",
-    });
+    ).toEqual({ ok: true, moveToStageId: null });
   });
 });

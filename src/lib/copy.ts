@@ -626,7 +626,6 @@ export const COPY = {
   crmCatchUpToastOne: "1 lead das suas listas salvas entrou no CRM.",
   crmCatchUpToastMany: "{n} leads das suas listas salvas entraram no CRM.",
   crmPastFirstMile: "Daqui em diante você acompanha só no quadro, não na ficha.",
-  crmFirstMileLocked: "Na ficha — dá para renomear, não apagar.",
   crmCadenceApplyOthers: "Usar nos outros nichos",
   crmCadenceApplyHint:
     "Renomeia e reordena as etapas padrão em {n} {nichoWord}. Não apaga etapa de ninguém.",

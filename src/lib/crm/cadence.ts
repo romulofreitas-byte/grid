@@ -26,8 +26,6 @@ export const FIRST_MILE_KEYS = [
 
 export type FirstMileKey = (typeof FIRST_MILE_KEYS)[number];
 
-export const LOCKED_STAGE_KEYS = [...FIRST_MILE_KEYS, "descartado"] as const;
-
 export const FICHA_MOVE_KEYS = [...FIRST_MILE_KEYS, "descartado"] as const;
 
 export type FichaMoveKey = (typeof FICHA_MOVE_KEYS)[number];
@@ -66,7 +64,6 @@ export const FIRST_MILE_CHIP_LABELS: Record<FichaMoveKey, string> = {
 
 const STAGE_KEY_SET = new Set<string>(CRM_STAGE_KEYS);
 const FIRST_MILE_SET = new Set<string>(FIRST_MILE_KEYS);
-const LOCKED_SET = new Set<string>(LOCKED_STAGE_KEYS);
 const FICHA_MOVE_SET = new Set<string>(FICHA_MOVE_KEYS);
 
 export function cloneDefaultCadence(): string[] {
@@ -83,10 +80,6 @@ export function isCrmStageKey(value: string | null | undefined): value is CrmSta
 
 export function isFirstMileKey(value: string | null | undefined): value is FirstMileKey {
   return Boolean(value && FIRST_MILE_SET.has(value));
-}
-
-export function isLockedStageKey(value: string | null | undefined): boolean {
-  return Boolean(value && LOCKED_SET.has(value));
 }
 
 export function isFichaMoveKey(value: string | null | undefined): value is FichaMoveKey {

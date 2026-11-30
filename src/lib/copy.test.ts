@@ -206,8 +206,6 @@ describe("COPY crm", () => {
     expect(COPY.crmOpenCalendar).toBe("Abrir calendário");
     expect(COPY.crmTimeLabel).toBe("Horário");
     expect(COPY.crmWeekLater).toMatch(/semana/i);
-    expect(COPY.crmFirstMileLocked).toMatch(/ficha/i);
-    expect(COPY.crmFirstMileLocked).toMatch(/renomear/i);
     expect(COPY.crmCadenceApplyOthers).toMatch(/outros nichos/i);
     expect(COPY.crmCadenceApplyHint).toMatch(/não apaga/i);
     expect(COPY.crmCadenceApplyConfirm).toBe("Aplicar");

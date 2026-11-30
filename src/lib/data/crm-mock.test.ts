@@ -52,14 +52,24 @@ describe("crm mock board", () => {
     expect(await mockRepo.listCrmStages(USER, "missing")).toBeNull();
   });
 
-  it("refuses to delete a first-mile faixa", async () => {
+  it("moves negócios and then deletes Entrada", async () => {
     const pipeline = await mockRepo.createCrmPipeline(USER, "Nicho teste");
+    const created = await mockRepo.createCrmDeal(USER, {
+      pipelineId: pipeline.id,
+      company_name: "Clínica Entrada",
+    });
     const board = await mockRepo.getCrmBoard(USER, pipeline.id);
     const entrada = board!.stages.find((stage) => stage.canonical_key === "entrada")!;
     const other = board!.stages.find(
       (stage) => stage.canonical_key === "ajustando_proposta",
     )!;
-    expect(await mockRepo.deleteCrmStage(USER, entrada.id, other.id)).toBe(false);
+    expect(created?.stage_id).toBe(entrada.id);
+    expect(await mockRepo.deleteCrmStage(USER, entrada.id, other.id)).toBe(true);
+    const next = await mockRepo.getCrmBoard(USER, pipeline.id);
+    expect(next?.stages.some((stage) => stage.id === entrada.id)).toBe(false);
+    expect(
+      next?.deals.find((deal) => deal.company_name === "Clínica Entrada")?.stage_id,
+    ).toBe(other.id);
   });
 
   it("moves negócios to another faixa before deleting a custom faixa", async () => {
@@ -233,6 +243,41 @@ describe("crm mock board", () => {
     });
     expect(refused.crm?.stageKey).toBe("reuniao_realizada");
     expect(refused.crm?.pastFirstMile).toBe(true);
+  });
+
+  it("keeps the deal when the automatic stage was deleted", async () => {
+    const pipeline = await mockRepo.createCrmPipeline(USER, "Nicho teste");
+    const created = await mockRepo.createCrmDeal(USER, {
+      pipelineId: pipeline.id,
+      company_name: "Empresa Sem Reunião",
+      cnpj: "22222222000192",
+    });
+    const board = await mockRepo.getCrmBoard(USER, pipeline.id);
+    const tentando = board!.stages.find(
+      (stage) => stage.canonical_key === "tentando_contato",
+    )!;
+    const reuniao = board!.stages.find(
+      (stage) => stage.canonical_key === "reuniao_agendada",
+    )!;
+    expect(await mockRepo.deleteCrmStage(USER, tentando.id)).toBe(true);
+    expect(await mockRepo.deleteCrmStage(USER, reuniao.id)).toBe(true);
+
+    const afterCall = await advanceCrmOnCall(mockRepo, {
+      userId: USER,
+      cnpj: "22222222000192",
+    });
+    expect(afterCall?.dealId).toBe(created!.id);
+    expect(afterCall?.stageKey).toBe("entrada");
+
+    const stayed = await moveLeadCrmFromFicha(mockRepo, {
+      userId: USER,
+      cnpj: "22222222000192",
+      search: null,
+      targetKey: "reuniao_agendada",
+    });
+    expect(stayed.crm?.dealId).toBe(created!.id);
+    expect(stayed.crm?.stageKey).toBe("entrada");
+    expect(stayed.status).toBeNull();
   });
 
   it("appends call events instead of overwriting notes and keeps the open volta", async () => {

@@ -1,5 +1,3 @@
-import { isLockedStageKey } from "@/lib/crm/cadence";
-
 export type DeleteStagePlan =
   | { ok: true; moveToStageId: string | null }
   | { ok: false; error: string };
@@ -14,12 +12,6 @@ export function planDeleteStage(input: {
   const target = stages.find((stage) => stage.id === stageId);
   if (!target) {
     return { ok: false, error: "Etapa não encontrada." };
-  }
-  if (isLockedStageKey(target.canonical_key)) {
-    return {
-      ok: false,
-      error: "Esta etapa faz parte da ficha. Dá para renomear, não apagar.",
-    };
   }
   if (stages.length <= 1) {
     return { ok: false, error: "O CRM precisa de pelo menos uma etapa." };

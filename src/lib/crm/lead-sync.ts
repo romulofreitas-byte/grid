@@ -141,9 +141,10 @@ export async function moveLeadCrmFromFicha(
     crm.pipelineId,
     input.targetKey,
   );
+  if (!next) return { crm, status: null };
   return {
     crm: next,
-    status: next ? leadStatusFromStageKey(next.stageKey) : null,
+    status: leadStatusFromStageKey(next.stageKey),
   };
 }
 
@@ -167,13 +168,14 @@ export async function advanceCrmOnCall(
       ? decisorAdvanceTarget(crm.stageKey)
       : callAdvanceTarget(crm.stageKey);
   if (!target) return crm;
-  return moveDealToKey(
+  const moved = await moveDealToKey(
     repo,
     input.userId,
     crm.dealId,
     crm.pipelineId,
     target,
   );
+  return moved ?? crm;
 }
 
 export async function advanceCrmOnDisposition(
@@ -196,13 +198,14 @@ export async function advanceCrmOnDisposition(
   }
   const target = dispositionAdvanceTarget(input.status, crm.stageKey);
   if (!target) return crm;
-  return moveDealToKey(
+  const moved = await moveDealToKey(
     repo,
     input.userId,
     crm.dealId,
     crm.pipelineId,
     target,
   );
+  return moved ?? crm;
 }
 
 export async function syncCrmDealNotes(

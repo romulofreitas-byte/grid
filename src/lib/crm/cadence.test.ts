@@ -8,7 +8,6 @@ import {
   DEFAULT_CADENCE_ENTRIES,
   dispositionAdvanceTarget,
   firstMileStages,
-  isLockedStageKey,
   isPastFirstMile,
   leadStatusFromStageKey,
   pickCreateStage,
@@ -100,12 +99,6 @@ describe("first-mile mapping", () => {
       "tentando_contato",
     );
     expect(dispositionAdvanceTarget("reuniao", "reuniao_realizada")).toBeNull();
-  });
-
-  it("locks first-mile and Descartado keys", () => {
-    expect(isLockedStageKey("entrada")).toBe(true);
-    expect(isLockedStageKey("descartado")).toBe(true);
-    expect(isLockedStageKey("ajustando_proposta")).toBe(false);
   });
 
   it("orders ficha chips by canonical first-mile, not board position", () => {

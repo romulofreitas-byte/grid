@@ -17,11 +17,10 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Lock, Plus, Trash2, X } from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 import { useId, useState } from "react";
 import { COPY } from "@/lib/copy";
 import { SHELL_Z } from "@/lib/shell-chrome";
-import { isLockedStageKey } from "@/lib/crm/cadence";
 import { CRM_FIELD, CRM_LABEL, sectorLabel } from "@/lib/crm/client";
 import type { CrmDealCard, CrmStage } from "@/lib/crm/types";
 import { cn } from "@/lib/utils";
@@ -263,8 +262,7 @@ function SortableCadenceRow({
   onCancelDelete: () => void;
   onMoveTo: (stageId: string) => void;
 }) {
-  const locked = isLockedStageKey(stage.canonical_key);
-  const canDelete = !locked && stages.length > 1;
+  const canDelete = stages.length > 1;
   const sortable = useSortable({
     id: stage.id,
     disabled: sortableDisabled,
@@ -300,13 +298,6 @@ function SortableCadenceRow({
         >
           {sectorLabel(index)}
         </button>
-        <span className="inline-flex w-3 shrink-0 items-center justify-center text-podium-muted">
-          {locked ? (
-            <span title={COPY.crmFirstMileLocked}>
-              <Lock className="h-3 w-3" aria-label={COPY.crmFirstMileLocked} />
-            </span>
-          ) : null}
-        </span>
         <input
           className={cn(CRM_FIELD, "min-w-0 flex-1 py-1")}
           defaultValue={stage.nome}
