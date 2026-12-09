@@ -2,17 +2,14 @@
 
 import Link from "next/link";
 import { GlassCard } from "@/components/GlassCard";
-import { Hint } from "@/components/Hint";
 import { SupportWhatsAppButton } from "@/components/SupportWhatsAppButton";
 import { useAccountProfile } from "@/hooks/useAccountProfile";
 import { COPY } from "@/lib/copy";
 import { displayName } from "@/lib/pilot-profile";
-import { supportWhatsAppHref } from "@/lib/support";
 
 export default function ContaAjudaPage() {
   const profileQuery = useAccountProfile();
   const p = profileQuery.data;
-  const hasWhatsApp = Boolean(supportWhatsAppHref({ pathname: "/conta/ajuda" }));
 
   return (
     <div className="space-y-3">
@@ -21,14 +18,10 @@ export default function ContaAjudaPage() {
           Atendimento
         </p>
         <p className="text-sm text-podium-gray">{COPY.contaWhatsApp24h}</p>
-        {hasWhatsApp ? (
-          <SupportWhatsAppButton
-            name={p ? displayName(p) : null}
-            pathname="/conta/ajuda"
-          />
-        ) : (
-          <Hint>O WhatsApp de atendimento não está configurado neste ambiente.</Hint>
-        )}
+        <SupportWhatsAppButton
+          name={p ? displayName(p) : null}
+          pathname="/conta/ajuda"
+        />
       </GlassCard>
 
       <GlassCard className="space-y-3 p-3" hover={false}>

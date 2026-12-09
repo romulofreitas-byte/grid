@@ -65,6 +65,7 @@ import {
 } from "@/lib/crm/company-attach";
 import { formAnswersTitle } from "@/lib/crm/inbound-examples";
 import {
+  clearCachedDealBriefing,
   getCachedDealBriefing,
   getCachedDealEvents,
   loadDealBriefing,
@@ -459,14 +460,33 @@ export function CrmDealModal({
   const briefingGen = useRef(0);
   const historyGen = useRef(0);
   const mergedSociosForDeal = useRef<string | null>(null);
-
-  useEffect(() => {
-    setPeople(peopleFromDeal(deal));
-  }, [deal]);
+  const dealRef = useRef(deal);
+  dealRef.current = deal;
 
   useEffect(() => {
     mergedSociosForDeal.current = null;
     setOpenCard(null);
+    const current = dealRef.current;
+    const nextPeople = peopleFromDeal(current);
+    peopleRef.current = nextPeople;
+    setPeople(nextPeople);
+    setPhones(current.phones.length > 0 ? current.phones : [""]);
+    skipPhoneCommit.current = true;
+    setAddingPhone(false);
+    setPhoneDraft("");
+    const nextSecretaries = secretariesFromDeal(current);
+    secretariesRef.current = nextSecretaries;
+    setSecretaries(nextSecretaries);
+    setBody("");
+    setComposerKind("ligar");
+    setComposerOpen(true);
+    setDueLocal(defaultNextDueLocal());
+    setExpandedEventId(null);
+    setExpandedActionId(null);
+    setDrafts({});
+    setActionDueDrafts({});
+    setAmountDraft(formatCentsInput(current.amount_cents));
+    setNeedAmount(false);
   }, [deal.id]);
 
   useEffect(() => {
@@ -489,24 +509,6 @@ export function CrmDealModal({
     setPeople(next);
     void persistPeople(next);
   }, [briefingReady, briefing.socios, briefing.decisor, deal.id]);
-
-  useEffect(() => {
-    setPhones(deal.phones.length > 0 ? deal.phones : [""]);
-    skipPhoneCommit.current = true;
-    setAddingPhone(false);
-    setPhoneDraft("");
-    setSecretaries(secretariesFromDeal(deal));
-    setBody("");
-    setComposerKind("ligar");
-    setComposerOpen(true);
-    setDueLocal(defaultNextDueLocal());
-    setExpandedEventId(null);
-    setExpandedActionId(null);
-    setDrafts({});
-    setActionDueDrafts({});
-    setAmountDraft(formatCentsInput(deal.amount_cents));
-    setNeedAmount(false);
-  }, [deal.id]);
 
   useEffect(() => {
     setAmountDraft(formatCentsInput(deal.amount_cents));
@@ -647,6 +649,7 @@ export function CrmDealModal({
   async function persistPhones(next: string[]) {
     try {
       await patch({ phones: cleanedPhones(next).map(formatPhoneDisplay) });
+      releaseSavedPhones();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não salvou o telefone.");
     }
@@ -669,6 +672,7 @@ export function CrmDealModal({
   async function persistPeople(next: CrmPerson[]) {
     try {
       await patch({ people: sanitizePeople(next) });
+      releaseSavedPhones();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não salvou o contato.");
     }
@@ -689,6 +693,7 @@ export function CrmDealModal({
   async function persistSecretaries(next: CrmPerson[]) {
     try {
       await patch({ secretaries: sanitizeSecretaries(next) });
+      releaseSavedPhones();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não salvou a secretária.");
     }
@@ -835,6 +840,16 @@ export function CrmDealModal({
     setBriefingReady(true);
   }
 
+  function releaseSavedPhones() {
+    clearCachedDealBriefing(deal.id);
+    void qc.invalidateQueries({ queryKey: ["lead"] });
+    void qc.invalidateQueries({ queryKey: ["grid"] });
+    void qc.invalidateQueries({ queryKey: BOX_QUEUE_QUERY_KEY });
+    void refreshBriefing().catch(() => {
+      // The number is already stored on the card.
+    });
+  }
+
   async function acceptImages(
     current: number,
     files: File[],
@@ -916,7 +931,20 @@ export function CrmDealModal({
       const images = composerImages.length
         ? await uploadPending(composerImages)
         : [];
-      if (note || images.length) {
+      if (schedule && next) {
+        const scheduled = await crmFetch<{ deal: CrmDealCard }>(
+          `/api/crm/deals/${deal.id}/schedule`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              ...next,
+              ...(note ? { body: note } : {}),
+              ...(images.length ? { images } : {}),
+            }),
+          },
+        );
+        onChange(scheduled.deal);
+      } else if (note || images.length) {
         const res = await crmFetch<{ deal: CrmDealCard; event: CrmEvent }>(
           `/api/crm/deals/${deal.id}/events`,
           {
@@ -925,18 +953,11 @@ export function CrmDealModal({
               kind: composerKind,
               body: note,
               ...(images.length ? { images } : {}),
-              ...(next ? { next } : {}),
             }),
           },
         );
         onChange(res.deal);
         prependEvent(res.event);
-      } else if (next) {
-        const scheduled = await crmFetch<{ deal: CrmDealCard }>(
-          `/api/crm/deals/${deal.id}/schedule`,
-          { method: "POST", body: JSON.stringify(next) },
-        );
-        onChange(scheduled.deal);
       }
       setBody("");
       setComposerImages([]);
@@ -1658,6 +1679,23 @@ export function CrmDealModal({
                           {COPY.crmMarkDone}
                         </label>
                       </div>
+                      {(activity.body?.trim() || activity.meta?.images?.length) ? (
+                        <div className="mt-1 pl-5">
+                          {activity.body?.trim() ? (
+                            <p className="line-clamp-2 whitespace-pre-wrap text-xs text-podium-gray">
+                              {activity.body}
+                            </p>
+                          ) : null}
+                          {activity.meta?.images?.length ? (
+                            <CrmNoteImageStrip
+                              images={activity.meta.images.map((image) => ({
+                                id: image.path,
+                                src: noteImageHref(deal.id, image.path),
+                              }))}
+                            />
+                          ) : null}
+                        </div>
+                      ) : null}
                       {expanded ? (
                         <div className="mt-2 flex flex-wrap items-end gap-2">
                           <CrmDateTimePicker

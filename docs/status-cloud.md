@@ -20,13 +20,35 @@ Anexos no repo (ler, não recopiar):
 
 | Arquivo | Papel |
 |---|---|
-| `docs/status-cloud.md` | **Este arquivo** — estado atual |
+| `docs/status-cloud.md` | **Este arquivo** — estado atual do **código** |
+| `docs/aura-knowledge/` | Knowledge do **piloto** para o Aura + FAQ `/duvidas` |
+| `src/lib/faq.ts` | Recorte público do knowledge (accordion `/duvidas`) |
 | `README.md` | Como subir, scripts, regras |
 | `docs/deploy-vercel-railway.md` | Topologia Vercel + Supabase + Railway |
 | `docs/integracoes.md` | Contrato outbound (push / call / tabulação) |
 | `plano_app_prospeccao_mundo_podium.md` | Intenção original (12/08/2026) |
 | `prompt_cursor_grid.md` | Prompt mestre Fases 0–1 (histórico) |
 | `briefing_claude_proximo_passo.md` | Handoff 13/08/2026 — **defasado** |
+
+### Knowledge do usuário (Aura) vs este arquivo
+
+| | Engenharia (este arquivo) | Usuário (Aura / FAQ) |
+|---|---|---|
+| Pasta | `docs/status-cloud.md` | `docs/aura-knowledge/` + `src/lib/faq.ts` |
+| Audiência | Cloud Code, agente de repo | Piloto no WhatsApp (Aura) e `/duvidas` |
+| Pode copiar secrets / WIP interno? | Sim, com cuidado | **Nunca** |
+
+Se mudou plano, crédito, tela, integração ou copy:
+
+1. Atualize o arquivo correspondente em `docs/aura-knowledge/`.
+2. Regenere `docs/aura-knowledge/GRID-conhecimento-aura.txt` com `node docs/aura-knowledge/compile.mjs`.
+3. Atualize `src/lib/faq.ts` e `src/lib/faq.test.ts` se a pergunta pública mudou.
+4. Não trate “em breve” como live. VoIP live hoje: API4COM, Zenvia, Twilio, Telnyx; discador live: 3C Plus.
+5. Depois do merge: reenviar os TXT no painel do Aura (não há API no GRID para empurrar docs).
+
+Prompt curto quando o pedido for atendimento / Aura, não arquitetura:
+
+> Se mudou plano, crédito, tela, integração ou copy, atualize `docs/aura-knowledge/` e `src/lib/faq.ts`. Não invente feature “em breve” como se fosse live. Não copie este `status-cloud.md` para o Aura.
 
 ---
 

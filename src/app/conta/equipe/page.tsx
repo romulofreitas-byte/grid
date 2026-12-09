@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { GlassCard } from "@/components/GlassCard";
-import { Hint } from "@/components/Hint";
 import { PilotAvatar } from "@/components/PilotAvatar";
 import { SupportWhatsAppButton } from "@/components/SupportWhatsAppButton";
 import { buttonClassName } from "@/components/ui/Button";
@@ -11,7 +10,6 @@ import { useAccountProfile } from "@/hooks/useAccountProfile";
 import { COPY } from "@/lib/copy";
 import { LIVE_STATS_QUERY_OPTIONS } from "@/lib/live-stats";
 import { displayName } from "@/lib/pilot-profile";
-import { supportWhatsAppHref } from "@/lib/support";
 import type { PainelMetrics } from "@/lib/painel/types";
 
 export default function ContaEquipePage() {
@@ -27,9 +25,6 @@ export default function ContaEquipePage() {
     ...LIVE_STATS_QUERY_OPTIONS,
   });
   const m = metricsQuery.data;
-  const hasWaitlist = Boolean(
-    supportWhatsAppHref({ pathname: "/conta/equipe", intent: "equipe" }),
-  );
   const callsWeek = (m?.habit ?? []).reduce((sum, day) => sum + day.calls, 0);
 
   return (
@@ -39,13 +34,9 @@ export default function ContaEquipePage() {
           {COPY.equipeTitle}
         </p>
         <p className="text-sm text-podium-gray">{COPY.equipeLead}</p>
-        {hasWaitlist ? (
-          <SupportWhatsAppButton pathname="/conta/equipe" intent="equipe">
-            {COPY.equipeCtaWaitlist}
-          </SupportWhatsAppButton>
-        ) : (
-          <Hint>O WhatsApp de atendimento não está configurado neste ambiente.</Hint>
-        )}
+        <SupportWhatsAppButton pathname="/conta/equipe" intent="equipe">
+          {COPY.equipeCtaWaitlist}
+        </SupportWhatsAppButton>
       </GlassCard>
 
       <GlassCard className="flex items-center gap-3 p-3" hover={false}>

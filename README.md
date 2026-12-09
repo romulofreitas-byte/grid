@@ -5,6 +5,7 @@ SaaS de criação de lista e qualificação de leads para cold call.
 **Estado:** app liga em Postgres via `DATABASE_URL` (`DATA_SOURCE=postgres`). Docker é opcional para desenvolvimento local.
 
 Handoff atual (Cursor Cloud / outra sessão): [`docs/status-cloud.md`](./docs/status-cloud.md).  
+Knowledge do piloto para o Aura e a FAQ `/duvidas`: [`docs/aura-knowledge/`](./docs/aura-knowledge/).  
 Para upload no Claude (arquivo autocontido): [`GRID_handoff_claude.md`](./GRID_handoff_claude.md).  
 Plano original: `plano_app_prospeccao_mundo_podium.md`. Briefing de agosto/2026 (histórico): `briefing_claude_proximo_passo.md`.
 

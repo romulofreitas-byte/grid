@@ -60,6 +60,56 @@ describe("conexoes FAQ", () => {
   });
 });
 
+describe("box-followup FAQ", () => {
+  it("says the Box only runs scheduled Ligar or WhatsApp", () => {
+    const item = FAQ_ITEMS.find((entry) => entry.id === "box-followup");
+    expect(item?.category).toBe("Ligar e Box");
+    expect(item?.answer).toMatch(/Follow-up genérico não entra/);
+    expect(item?.answer).toMatch(/Ligar ou WhatsApp/);
+  });
+});
+
+describe("meta-calculadora FAQ", () => {
+  it("explains Método Pódium daily dials", () => {
+    const item = FAQ_ITEMS.find((entry) => entry.id === "meta-calculadora");
+    expect(item?.category).toBe("CRM e meta");
+    expect(item?.answer).toMatch(/Método Pódium/);
+    expect(item?.answer).toMatch(/vezes 3/);
+  });
+});
+
+describe("importar FAQ", () => {
+  it("points spreadsheet import to Piloto and Importações", () => {
+    const item = FAQ_ITEMS.find((entry) => entry.id === "importar");
+    expect(item?.answer).toMatch(/Plano Piloto/);
+    expect(item?.links).toEqual([{ href: "/importacoes", label: "Abrir importações" }]);
+  });
+});
+
+describe("crm-externo FAQ", () => {
+  it("says external CRMs are not live", () => {
+    const item = FAQ_ITEMS.find((entry) => entry.id === "crm-externo");
+    expect(item?.answer).toMatch(/em breve/i);
+    expect(item?.answer).toMatch(/quadro nativo/);
+  });
+});
+
+describe("equipe FAQ", () => {
+  it("says seats are not for sale yet", () => {
+    const item = FAQ_ITEMS.find((entry) => entry.id === "equipe");
+    expect(item?.answer).toMatch(/Seats extras/);
+    expect(item?.answer).toMatch(/Escuderia não está à venda/);
+  });
+});
+
+describe("mei-fora FAQ", () => {
+  it("explains default MEI exclusion", () => {
+    const item = FAQ_ITEMS.find((entry) => entry.id === "mei-fora");
+    expect(item?.answer).toMatch(/MEI fica de fora/);
+    expect(item?.answer).toMatch(/Receita/);
+  });
+});
+
 describe("maps FAQ", () => {
   it("says qualification searches Maps by name and city without storing Places content", () => {
     const item = FAQ_ITEMS.find((entry) => entry.id === "maps");
@@ -148,6 +198,19 @@ describe("faqGrouped", () => {
     const selos = FAQ_ITEMS.filter((item) => item.id === "selos");
     expect(faqGrouped(selos)).toEqual([
       { category: "Lista e contato", items: selos },
+    ]);
+  });
+
+  it("includes Ligar e Box and CRM e meta when those items exist", () => {
+    const groups = faqGrouped(FAQ_ITEMS).map((group) => group.category);
+    expect(groups).toEqual([
+      "Começar",
+      "Lista e contato",
+      "Ligar e Box",
+      "CRM e meta",
+      "Créditos",
+      "Export e integrações",
+      "Privacidade",
     ]);
   });
 });

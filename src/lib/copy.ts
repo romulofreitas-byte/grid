@@ -186,7 +186,7 @@ export const COPY = {
     "O e-mail de entrada não muda por aqui. Se precisar trocar, fale com o atendimento.",
   contaPasswordHint: "A nova senha vale na próxima entrada.",
   contaWhatsApp24h:
-    "Atendimento pelo WhatsApp: agente automático, 24 horas.",
+    "Atendimento pelo WhatsApp, 24 horas.",
   contaExtrato: "Extrato",
   contaExtratoEmpty: "Nenhum movimento ainda.",
   contaCreditHint:
@@ -577,7 +577,7 @@ export const COPY = {
   hidePhone: "Excluir telefone",
   hidePhoneTitle: "Excluir este telefone?",
   hidePhoneBody:
-    "Ele sai da ficha, da lista e do CRM. O cadastro da Receita não muda.",
+    "Só este número sai da ficha, da lista e do CRM. Os outros ficam. O cadastro da Receita não muda.",
   hidePhonePending: "Excluindo…",
   crmNextAction: "Próxima ação",
   crmNewPipeline: "Novo nicho",

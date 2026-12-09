@@ -21,6 +21,49 @@ export function phoneHideKey(raw: string): string | null {
   return digits;
 }
 
+/** Every key that means the same line, including the ninth-digit form. */
+export function phoneHideKeys(raw: string): string[] {
+  const primary = phoneHideKey(raw);
+  if (!primary) return [];
+  const keys = new Set<string>([primary]);
+  const parsed = normalizePhoneBR(raw);
+  if (parsed?.ddd && parsed.local.length === 9 && parsed.local.startsWith("9")) {
+    const short = phoneHideKey(`${parsed.ddd}${parsed.local.slice(1)}`);
+    if (short) keys.add(short);
+  } else if (parsed?.ddd && parsed.local.length === 8) {
+    const long = phoneHideKey(`${parsed.ddd}9${parsed.local}`);
+    if (long) keys.add(long);
+  }
+  return [...keys];
+}
+
+export function phonesFromPeople(
+  people: ReadonlyArray<{ phone?: string | null }> | null | undefined,
+): string[] {
+  const out: string[] = [];
+  for (const person of people ?? []) {
+    const phone = person.phone?.trim();
+    if (phone) out.push(phone);
+  }
+  return out;
+}
+
+/** Phones the piloto just saved on the card. Typing one of these undoes a hide. */
+export function phonesMentionedInPatch(patch: {
+  phones?: readonly string[] | null;
+  people?: ReadonlyArray<{ phone?: string | null }> | null;
+  secretaries?: ReadonlyArray<string | { phone?: string | null }> | null;
+}): string[] {
+  const out = [...(patch.phones ?? []).map((phone) => phone.trim()).filter(Boolean)];
+  out.push(...phonesFromPeople(patch.people));
+  for (const row of patch.secretaries ?? []) {
+    if (typeof row === "string") continue;
+    const phone = row.phone?.trim();
+    if (phone) out.push(phone);
+  }
+  return out;
+}
+
 export function cnpjKey(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const digits = raw.replace(/\D/g, "");

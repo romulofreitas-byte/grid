@@ -646,6 +646,88 @@ describe("crm mock board", () => {
     expect(afterEvents).toHaveLength(beforeEvents!.length);
   });
 
+  it("keeps a scheduled briefing off the history until the action is completed", async () => {
+    const pipeline = await mockRepo.createCrmPipeline(USER, "Nicho teste");
+    const created = await mockRepo.createCrmDeal(USER, {
+      pipelineId: pipeline.id,
+      company_name: "Briefing",
+    });
+    const image = {
+      path: "user/deal/print.jpg",
+      mime: "image/jpeg" as const,
+    };
+    const dueAt = new Date("2026-09-10T17:00:00.000Z").toISOString();
+    const scheduled = await mockRepo.scheduleCrmActivity(
+      USER,
+      created!.id,
+      "ligar",
+      dueAt,
+      { body: "Ligar na quinta", images: [image] },
+    );
+    expect(scheduled?.notes).toBe("");
+    const action = scheduled!.open_activities[0]!;
+    expect(action.body).toBe("Ligar na quinta");
+    expect(action.meta.images).toEqual([image]);
+    expect(await mockRepo.listCrmEvents(USER, created!.id)).toEqual([]);
+
+    const later = new Date("2026-09-12T17:00:00.000Z").toISOString();
+    const moved = await mockRepo.rescheduleCrmActivity(
+      USER,
+      created!.id,
+      action.id,
+      "ligar",
+      later,
+    );
+    expect(moved?.open_activities[0]?.body).toBe("Ligar na quinta");
+    expect(moved?.open_activities[0]?.meta.images).toEqual([image]);
+    expect(await mockRepo.listCrmEvents(USER, created!.id)).toEqual([]);
+
+    const done = await mockRepo.completeCrmActivity(USER, created!.id, action.id);
+    expect(done?.deal.open_activities).toEqual([]);
+    expect(done?.deal.notes).toBe("Ligar na quinta");
+    const events = await mockRepo.listCrmEvents(USER, created!.id);
+    expect(events).toHaveLength(1);
+    expect(events?.[0]?.kind).toBe("ligar");
+    expect(events?.[0]?.body).toBe("Ligar na quinta");
+    expect(events?.[0]?.meta.images).toEqual([image]);
+  });
+
+  it("copies the briefing onto the real call instead of a second history row", async () => {
+    const pipeline = await mockRepo.createCrmPipeline(USER, "Nicho teste");
+    const created = await mockRepo.createCrmDeal(USER, {
+      pipelineId: pipeline.id,
+      company_name: "Já discada",
+    });
+    const image = {
+      path: "user/deal/print.jpg",
+      mime: "image/jpeg" as const,
+    };
+    const scheduled = await mockRepo.scheduleCrmActivity(
+      USER,
+      created!.id,
+      "ligar",
+      new Date("2026-09-10T17:00:00.000Z").toISOString(),
+      { body: "Ligar na quinta", images: [image] },
+    );
+    const action = scheduled!.open_activities[0]!;
+    const dialed = await mockRepo.createCrmEvent(USER, created!.id, {
+      kind: "ligar",
+      body: "",
+      meta: { call_event_id: "2ee13fa4-975c-499d-bbb8-5177ff418316" },
+    });
+    const done = await mockRepo.completeCrmActivity(USER, created!.id, action.id);
+    const events = await mockRepo.listCrmEvents(USER, created!.id);
+    expect(events).toHaveLength(1);
+    expect(events?.[0]?.id).toBe(dialed?.event.id);
+    expect(events?.[0]?.body).toBe("Ligar na quinta");
+    expect(events?.[0]?.meta.images).toEqual([image]);
+    expect(events?.[0]?.meta.call_event_id).toBe(
+      "2ee13fa4-975c-499d-bbb8-5177ff418316",
+    );
+    expect(done?.deal.open_activities).toEqual([]);
+    expect(done?.deal.notes).toBe("Ligar na quinta");
+  });
+
   it("lists newly created pipelines first", async () => {
     const first = await mockRepo.createCrmPipeline(USER, "Nicho A");
     const second = await mockRepo.createCrmPipeline(USER, "Nicho B");

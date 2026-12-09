@@ -156,7 +156,7 @@ Validar volumetria (~68M `establishments`, ~28M `companies`).
 | `STRIPE_WEBHOOK_SECRET` | whsec_... |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | pk_live_... |
 | `BILLING_PLATFORM_COUPON` | cupom da Plataforma (só no painel da Vercel, não no git) |
-| `NEXT_PUBLIC_SUPPORT_WHATSAPP` | E.164 sem + |
+| `NEXT_PUBLIC_AURA_WHATSAPP_URL` | opcional — override do campaign WhatsApp oficial |
 
 **Não definir:** `GRID_MOCK_AUTH`, `BILLING_STORE=memory`.
 

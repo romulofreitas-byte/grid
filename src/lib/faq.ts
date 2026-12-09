@@ -6,6 +6,7 @@ export const FAQ_CATEGORIES = [
   "Começar",
   "Lista e contato",
   "Ligar e Box",
+  "CRM e meta",
   "Créditos",
   "Export e integrações",
   "Privacidade",
@@ -76,6 +77,14 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: "O que é o briefing da ligação?",
     answer:
       "Na ficha, um briefing do nicho: quem atender, a dor do ramo, o calendário e uma pergunta para ter na cabeça. Não é um texto para ler na ligação.",
+  },
+  {
+    id: "mei-fora",
+    category: "Lista e contato",
+    question: "Por que o MEI fica de fora da busca?",
+    answer:
+      "MEI fica de fora da busca padrão: o faturamento ainda não entra no filtro, e em geral há menos espaço para investir. A lista vem da Receita, não do Maps.",
+    links: [{ href: largadaNovaHref, label: "Nova lista" }],
   },
   {
     id: "listas-salvas",
@@ -179,11 +188,49 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     id: "marcar-ganho",
-    category: "Lista e contato",
+    category: "CRM e meta",
     question: "O que acontece quando marco um lead como ganho?",
     answer:
       "O negócio sai da fila em andamento e entra no faturado do Painel, se você informar o valor. A comemoração usa o nome da empresa — é o seu novo cliente: faça o onboarding, entregue o melhor projeto, retenha e tenha lucro.",
     links: [{ href: "/crm", label: "Abrir CRM" }],
+  },
+  {
+    id: "box-followup",
+    category: "Ligar e Box",
+    question: "Por que o Box está vazio se eu tenho negócios no CRM?",
+    answer:
+      "O Box só executa Ligar e WhatsApp que você agendou no CRM, na ordem de urgência. Follow-up genérico não entra na fila. Abra o quadro ou a ficha, defina a próxima ação Ligar ou WhatsApp com data — aí cai no Box.",
+    links: [
+      { href: "/box", label: "Abrir o Box" },
+      { href: "/crm", label: "Abrir CRM" },
+    ],
+  },
+  {
+    id: "whatsapp-acao",
+    category: "Ligar e Box",
+    question: "O GRID manda WhatsApp sozinho?",
+    answer:
+      "Não. WhatsApp no GRID é ação agendada no CRM: o Box abre o WhatsApp do aparelho. Não há WhatsApp Business API. Qualificar pode achar um WhatsApp público no site da empresa.",
+    links: [{ href: "/box", label: "Abrir o Box" }],
+  },
+  {
+    id: "meta-calculadora",
+    category: "CRM e meta",
+    question: "Como a meta do dia é calculada?",
+    answer:
+      "Na Calculadora do Método Pódium: faturamento desejado e ticket médio viram contratos; o funil volta até o contato com o decisor; vezes 3 vira discagens; o volume do dia reparte em 3 dias de prospecção por semana. R1 e R2 só contam reunião realizada — agendar ou no-show não entra. Salve a meta e use no Box.",
+    links: [
+      { href: "/calculadora", label: "Abrir calculadora" },
+      { href: "/metas", label: "Abrir metas" },
+    ],
+  },
+  {
+    id: "importar",
+    category: "CRM e meta",
+    question: "Como importo uma planilha para o CRM?",
+    answer:
+      "A partir do Plano Piloto, em Importações. CSV ou Excel — cabeçalho bagunçado serve: você casa as colunas. Anotações viram notas do cartão. Sem empresa, nome, telefone, e-mail ou CNPJ a linha não cria cartão. Duplicata aparece como já no quadro. CNPJ inválido pode entrar sem CNPJ; você qualifica depois.",
+    links: [{ href: "/importacoes", label: "Abrir importações" }],
   },
   {
     id: "trial-acabou",
@@ -215,6 +262,25 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer:
       "A conta não entra no preço do plano. Em Integrações → Telefonia você cola o token e o ramal. O GRID disca ao clicar em Ligar no Painel, na lista e na ficha. Hoje: API4COM, Zenvia, Twilio e Telnyx. Sem conexão, o botão Ligar abre o telefone do aparelho. Discador live: 3C Plus. Asterisk, 3CX e outros discadores ainda estão em breve.",
     links: [{ href: integracoesHref("voip"), label: "Abrir Telefonia" }],
+  },
+  {
+    id: "crm-externo",
+    category: "Export e integrações",
+    question: "O GRID sincroniza com HubSpot, Pipedrive ou Agendor?",
+    answer:
+      "Ainda não. Esses CRMs estão no catálogo como em breve. Hoje o quadro nativo do nicho é o CRM. No Piloto Pro, origem avançada (Make, Zapier ou webhook) joga o lead no quadro do GRID — não sincroniza o funil de fora.",
+    links: [
+      { href: "/crm", label: "Abrir CRM" },
+      { href: "/automacoes/avancado", label: "Avançado" },
+    ],
+  },
+  {
+    id: "equipe",
+    category: "Começar",
+    question: "Posso colocar a equipe na mesma conta?",
+    answer:
+      "Ainda não. Uma conta é um piloto. Seats extras estão em desenvolvimento. Deixe a foto pronta e entre na lista em Conta → Equipe. Escuderia não está à venda neste momento.",
+    links: [{ href: "/conta/equipe", label: "Abrir equipe" }],
   },
   {
     id: "cpf",

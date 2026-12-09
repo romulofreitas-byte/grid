@@ -51,6 +51,7 @@ const FILES = [
   "supabase/migrations/20261112000000_user_hidden_phones.sql",
   "supabase/migrations/20261117000000_crm_note_images.sql",
   "supabase/migrations/20261117120000_crm_note_image_access.sql",
+  "supabase/migrations/20261118000000_discagem_decisor.sql",
   "supabase/migrations/20261124000000_crm_pipeline_name_blocks.sql",
   "supabase/migrations/20261125000000_crm_activity_briefing.sql",
   "supabase/migrations/20261209000000_google_calendar.sql",
