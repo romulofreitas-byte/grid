@@ -92,6 +92,7 @@ export type MockStore = {
   crm_inbound_endpoints: CrmInboundEndpoint[];
   crm_inbound_events: CrmInboundEvent[];
   crm_meta_connections: import("@/lib/crm/types").CrmMetaConnectionRecord[];
+  google_calendar_connections: import("@/lib/integrations/google-calendar").GoogleCalendarConnection[];
   crm_import_runs: CrmImportRun[];
   billed_cnpjs: Array<{
     profile_id: string;
@@ -696,6 +697,7 @@ function createMockStore(): MockStore {
     crm_inbound_endpoints: [],
     crm_inbound_events: [],
     crm_meta_connections: [],
+    google_calendar_connections: [],
     crm_import_runs: [],
     billed_cnpjs: [],
     user_hidden_phones: [],

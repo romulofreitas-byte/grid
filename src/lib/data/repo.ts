@@ -15,6 +15,7 @@ import type { NamePreview } from "@/lib/data/name-query";
 import type { CrmBriefingLookup } from "@/lib/crm/briefing";
 import type { CrmDealTransferResult } from "@/lib/crm/transfer";
 import type {
+  CrmActivityBriefing,
   CrmActivityKind,
   CrmBoard,
   CrmDealCard,
@@ -420,6 +421,7 @@ export type GridRepo = {
     dealId: string,
     kind: CrmActivityKind,
     dueAt: string,
+    briefing?: CrmActivityBriefing,
   ): Promise<CrmDealCard | null>;
   rescheduleCrmActivity(
     userId: string,
@@ -577,4 +579,30 @@ export type GridRepo = {
     cnpj: string | null | undefined,
     phones: readonly string[],
   ): Promise<void>;
+  getGoogleCalendarConnection(
+    userId: string,
+  ): Promise<import("@/lib/integrations/google-calendar").GoogleCalendarConnection | null>;
+  upsertGoogleCalendarConnection(
+    userId: string,
+    input: {
+      email: string;
+      credentialsCiphertext: string;
+      credentialsNonce: string;
+    },
+  ): Promise<import("@/lib/integrations/google-calendar").GoogleCalendarConnection | null>;
+  updateGoogleCalendarKinds(
+    userId: string,
+    kinds: CrmActivityKind[],
+  ): Promise<import("@/lib/integrations/google-calendar").GoogleCalendarConnection | null>;
+  setGoogleCalendarStatus(
+    userId: string,
+    status: "active" | "error",
+  ): Promise<void>;
+  deleteGoogleCalendarConnection(userId: string): Promise<boolean>;
+  setCrmActivityGoogleEventId(
+    userId: string,
+    dealId: string,
+    activityId: string,
+    eventId: string | null,
+  ): Promise<boolean>;
 };

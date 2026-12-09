@@ -23,6 +23,7 @@ import {
 import { shouldRemoveEntradaDeal } from "@/lib/crm/pipeline-removal";
 import {
   CRM_EVENT_HISTORY_LIMIT,
+  applyActivityBriefing,
   findLigarByCallId,
   findReusableLigarEvent,
   normalizeCallId,
@@ -44,6 +45,7 @@ import { isEnrichmentVisible } from "@/lib/enrichment/fresh";
 import { formatPhone } from "@/lib/format";
 import type {
   CrmActivity,
+  CrmActivityBriefing,
   CrmActivityKind,
   CrmBoard,
   CrmDeal,
@@ -71,6 +73,11 @@ import type {
   CrmPipelineSummary,
   CrmStage,
 } from "@/lib/crm/types";
+import {
+  defaultGoogleCalendarKinds,
+  normalizeEnabledKinds,
+  type GoogleCalendarConnection,
+} from "@/lib/integrations/google-calendar";
 import { getMockStore, type MockStore } from "@/lib/data/mock-store";
 
 function nowIso(): string {
@@ -199,6 +206,8 @@ function insertActivity(
   dealId: string,
   kind: CrmActivityKind,
   dueAt: string,
+  body = "",
+  images: CrmActivity["meta"]["images"] = undefined,
 ): CrmActivity {
   const row: CrmActivity = {
     id: id(),
@@ -206,6 +215,8 @@ function insertActivity(
     kind,
     due_at: dueAt,
     status: "open",
+    body,
+    meta: images?.length ? { images } : {},
     created_at: nowIso(),
   };
   store.crm_activities.push(row);
@@ -971,11 +982,19 @@ export const crmMockMethods = {
     dealId: string,
     kind: CrmActivityKind,
     dueAt: string,
+    briefing?: CrmActivityBriefing,
   ): Promise<CrmDealCard | null> {
     const store = getMockStore();
     const deal = ownDeal(store, userId, dealId);
     if (!deal) return null;
-    insertActivity(store, dealId, kind, dueAt);
+    insertActivity(
+      store,
+      dealId,
+      kind,
+      dueAt,
+      briefing?.body?.trim() ?? "",
+      briefing?.images,
+    );
     deal.updated_at = nowIso();
     return toCard(store, deal);
   },
@@ -1074,13 +1093,30 @@ export const crmMockMethods = {
       : open.kind === "ligar"
         ? findReusableLigarEvent(dealEvents, open.created_at)
         : undefined;
-    if (existing) return { deal: toCard(store, deal), event: existing };
+    if (existing) {
+      const merged = applyActivityBriefing(existing, open);
+      if (merged.changed) {
+        const previousBody = existing.body;
+        existing.body = merged.body;
+        existing.meta = merged.meta;
+        existing.updated_at = nowIso();
+        if (merged.body.trim() && merged.body !== previousBody) {
+          deal.notes = merged.body;
+        }
+        deal.updated_at = existing.updated_at;
+      }
+      return { deal: toCard(store, deal), event: existing };
+    }
+    const seeded = applyActivityBriefing(
+      { body: "", meta: ligarCallMeta(open.kind, callId, phone) },
+      open,
+    );
     const event = insertEvent(
       store,
       dealId,
       open.kind,
-      "",
-      ligarCallMeta(open.kind, callId, phone),
+      seeded.body,
+      seeded.meta,
     );
     return { deal: toCard(store, deal), event };
   },
@@ -1592,5 +1628,106 @@ export const crmMockMethods = {
     const next = ignoreImportRunErrors(store.crm_import_runs[index]!);
     store.crm_import_runs[index] = next;
     return { ...next, issues: [...next.issues] };
+  },
+
+  async getGoogleCalendarConnection(
+    userId: string,
+  ): Promise<GoogleCalendarConnection | null> {
+    return (
+      getMockStore().google_calendar_connections.find(
+        (row) => row.user_id === userId,
+      ) ?? null
+    );
+  },
+
+  async upsertGoogleCalendarConnection(
+    userId: string,
+    input: {
+      email: string;
+      credentialsCiphertext: string;
+      credentialsNonce: string;
+    },
+  ): Promise<GoogleCalendarConnection | null> {
+    const store = getMockStore();
+    const existing = store.google_calendar_connections.find(
+      (row) => row.user_id === userId,
+    );
+    const now = nowIso();
+    if (existing) {
+      existing.email = input.email;
+      existing.status = "active";
+      existing.credentials_ciphertext = input.credentialsCiphertext;
+      existing.credentials_nonce = input.credentialsNonce;
+      existing.updated_at = now;
+      return existing;
+    }
+    const row: GoogleCalendarConnection = {
+      user_id: userId,
+      email: input.email,
+      status: "active",
+      credentials_ciphertext: input.credentialsCiphertext,
+      credentials_nonce: input.credentialsNonce,
+      enabled_kinds: defaultGoogleCalendarKinds(),
+      created_at: now,
+      updated_at: now,
+    };
+    store.google_calendar_connections.push(row);
+    return row;
+  },
+
+  async updateGoogleCalendarKinds(
+    userId: string,
+    kinds: CrmActivityKind[],
+  ): Promise<GoogleCalendarConnection | null> {
+    const row = getMockStore().google_calendar_connections.find(
+      (item) => item.user_id === userId && item.status !== "revoked",
+    );
+    if (!row) return null;
+    row.enabled_kinds = normalizeEnabledKinds(kinds);
+    row.updated_at = nowIso();
+    return row;
+  },
+
+  async setGoogleCalendarStatus(
+    userId: string,
+    status: "active" | "error",
+  ): Promise<void> {
+    const row = getMockStore().google_calendar_connections.find(
+      (item) => item.user_id === userId,
+    );
+    if (!row) return;
+    row.status = status;
+    row.updated_at = nowIso();
+  },
+
+  async deleteGoogleCalendarConnection(userId: string): Promise<boolean> {
+    const store = getMockStore();
+    const before = store.google_calendar_connections.length;
+    store.google_calendar_connections = store.google_calendar_connections.filter(
+      (row) => row.user_id !== userId,
+    );
+    return store.google_calendar_connections.length < before;
+  },
+
+  async setCrmActivityGoogleEventId(
+    userId: string,
+    dealId: string,
+    activityId: string,
+    eventId: string | null,
+  ): Promise<boolean> {
+    const store = getMockStore();
+    if (!ownDeal(store, userId, dealId)) return false;
+    const activity = store.crm_activities.find(
+      (row) => row.id === activityId && row.deal_id === dealId,
+    );
+    if (!activity) return false;
+    if (eventId) {
+      activity.meta = { ...activity.meta, google_event_id: eventId };
+    } else {
+      const meta = { ...activity.meta };
+      delete meta.google_event_id;
+      activity.meta = meta;
+    }
+    return true;
   },
 };

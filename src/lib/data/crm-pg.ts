@@ -36,6 +36,7 @@ import { resolveDecisor } from "@/lib/decisor";
 import type { Partner, RefQualificacao } from "@/lib/types";
 import {
   CRM_EVENT_HISTORY_LIMIT,
+  applyActivityBriefing,
   findLigarByCallId,
   normalizeCallId,
   readCrmEventMeta,
@@ -65,6 +66,7 @@ import {
 } from "@/lib/crm/people";
 import type {
   CrmActivity,
+  CrmActivityBriefing,
   CrmActivityKind,
   CrmBoard,
   CrmDeal,
@@ -93,6 +95,11 @@ import type {
 } from "@/lib/crm/types";
 import { normalizeFormChannel } from "@/lib/crm/types";
 import { parseFormFields } from "@/lib/crm/form-fields";
+import {
+  normalizeEnabledKinds,
+  type GoogleCalendarConnection,
+  type GoogleCalendarConnectionStatus,
+} from "@/lib/integrations/google-calendar";
 import {
   isUndefinedColumnError,
   isUndefinedTableError,
@@ -204,13 +211,44 @@ function fieldsForDealInsert(input: CrmDealCreateInput) {
 }
 
 function mapActivity(row: QueryResultRow): CrmActivity {
+  const meta = readCrmEventMeta(row.meta);
+  const raw =
+    row.meta && typeof row.meta === "object" && !Array.isArray(row.meta)
+      ? (row.meta as Record<string, unknown>)
+      : {};
+  const googleEventId =
+    typeof raw.google_event_id === "string" && raw.google_event_id.trim()
+      ? raw.google_event_id.trim()
+      : undefined;
   return {
     id: String(row.id),
     deal_id: String(row.deal_id),
     kind: row.kind as CrmActivityKind,
     due_at: asIso(row.due_at),
     status: row.status === "done" ? "done" : "open",
+    body: String(row.body ?? ""),
+    meta: {
+      ...(meta.images?.length ? { images: meta.images } : {}),
+      ...(googleEventId ? { google_event_id: googleEventId } : {}),
+    },
     created_at: asIso(row.created_at),
+  };
+}
+
+function mapGoogleCalendar(row: QueryResultRow): GoogleCalendarConnection {
+  const status = row.status;
+  return {
+    user_id: String(row.user_id),
+    email: String(row.email ?? ""),
+    status:
+      status === "error" || status === "revoked" || status === "active"
+        ? status
+        : "active",
+    credentials_ciphertext: String(row.credentials_ciphertext ?? ""),
+    credentials_nonce: String(row.credentials_nonce ?? ""),
+    enabled_kinds: normalizeEnabledKinds(row.enabled_kinds),
+    created_at: asIso(row.created_at),
+    updated_at: asIso(row.updated_at),
   };
 }
 
@@ -462,7 +500,7 @@ const BOARD_DEAL_COLUMNS = `id, pipeline_id, stage_id, company_name, contact_nam
   secretaries, people, phones, cnpj, meta, outcome, amount_cents, position,
   created_at, updated_at`;
 
-const BOARD_ACTIVITY_COLUMNS = `a.id, a.deal_id, a.kind, a.due_at, a.status, a.created_at`;
+const BOARD_ACTIVITY_COLUMNS = `a.id, a.deal_id, a.kind, a.due_at, a.status, a.created_at, a.body, a.meta`;
 
 async function assembleBoard(pipeline: CrmPipeline): Promise<CrmBoard> {
   const [stages, deals, activities] = await Promise.all([
@@ -533,12 +571,41 @@ async function insertOpen(
   dealId: string,
   kind: CrmActivityKind,
   dueAt: string,
+  body = "",
+  meta: CrmActivity["meta"] = {},
 ): Promise<void> {
   await q(
-    `insert into crm_activities (deal_id, kind, due_at, status)
-     values ($1, $2, $3::timestamptz, 'open')`,
-    [dealId, kind, dueAt],
+    `insert into crm_activities (deal_id, kind, due_at, status, body, meta)
+     values ($1, $2, $3::timestamptz, 'open', $4, $5::jsonb)`,
+    [dealId, kind, dueAt, body, JSON.stringify(meta)],
   );
+}
+
+async function copyBriefingOntoEvent(
+  q: SqlQuery,
+  dealId: string,
+  event: CrmEvent,
+  activity: CrmActivity,
+): Promise<CrmEvent> {
+  const merged = applyActivityBriefing(event, activity);
+  if (!merged.changed) return event;
+  const updated = await q(
+    `update crm_events
+        set body = $3,
+            meta = coalesce(meta, '{}'::jsonb) || $4::jsonb,
+            updated_at = now()
+      where id = $1 and deal_id = $2
+      returning *`,
+    [event.id, dealId, merged.body, JSON.stringify(merged.meta)],
+  );
+  if (!updated.rows[0]) return event;
+  if (merged.body.trim() && merged.body !== event.body) {
+    await q(
+      `update crm_deals set notes = $2, updated_at = now() where id = $1`,
+      [dealId, merged.body],
+    );
+  }
+  return mapEvent(updated.rows[0]);
 }
 
 function mapImportRun(row: QueryResultRow, includeIssues: boolean): CrmImportRun {
@@ -1682,10 +1749,19 @@ export const crmPgMethods = {
     dealId: string,
     kind: CrmActivityKind,
     dueAt: string,
+    briefing?: CrmActivityBriefing,
   ): Promise<CrmDealCard | null> {
     return withTransaction(async (q) => {
       if (!(await ownedDeal(q, userId, dealId))) return null;
-      await insertOpen(q, dealId, kind, dueAt);
+      const images = briefing?.images ?? [];
+      await insertOpen(
+        q,
+        dealId,
+        kind,
+        dueAt,
+        briefing?.body?.trim() ?? "",
+        images.length ? { images } : {},
+      );
       await q(`update crm_deals set updated_at = now() where id = $1`, [dealId]);
       return loadCard(q, dealId);
     });
@@ -1785,6 +1861,7 @@ export const crmPgMethods = {
       ]);
       const callIdNorm =
         current.kind === "ligar" ? normalizeCallId(callId) : null;
+      let priorEvent: CrmEvent | null = null;
       if (callIdNorm) {
         const prior = await q(
           `select * from crm_events
@@ -1793,11 +1870,7 @@ export const crmPgMethods = {
             limit 1`,
           [dealId, callIdNorm],
         );
-        if (prior.rows[0]) {
-          const deal = await loadCard(q, dealId);
-          if (!deal) return null;
-          return { deal, event: mapEvent(prior.rows[0]) };
-        }
+        priorEvent = prior.rows[0] ? mapEvent(prior.rows[0]) : null;
       } else if (current.kind === "ligar") {
         const prior = await q(
           `select * from crm_events
@@ -1809,18 +1882,29 @@ export const crmPgMethods = {
             limit 1`,
           [dealId, open.rows[0]?.created_at],
         );
-        if (prior.rows[0]) {
-          const deal = await loadCard(q, dealId);
-          if (!deal) return null;
-          return { deal, event: mapEvent(prior.rows[0]) };
-        }
+        priorEvent = prior.rows[0] ? mapEvent(prior.rows[0]) : null;
       }
+      if (priorEvent) {
+        const event = await copyBriefingOntoEvent(
+          q,
+          dealId,
+          priorEvent,
+          current,
+        );
+        const deal = await loadCard(q, dealId);
+        if (!deal) return null;
+        return { deal, event };
+      }
+      const seeded = applyActivityBriefing(
+        { body: "", meta: ligarCallMeta(current.kind, callId, phone) },
+        current,
+      );
       const event = await insertEvent(
         q,
         dealId,
         current.kind,
-        "",
-        ligarCallMeta(current.kind, callId, phone),
+        seeded.body,
+        seeded.meta,
       );
       const deal = await loadCard(q, dealId);
       if (!deal) return null;
@@ -2523,6 +2607,127 @@ export const crmPgMethods = {
       return rows[0] ? mapImportRun(rows[0], true) : null;
     } catch (err) {
       if (isUndefinedTableError(err)) return null;
+      throw err;
+    }
+  },
+
+  async getGoogleCalendarConnection(
+    userId: string,
+  ): Promise<GoogleCalendarConnection | null> {
+    try {
+      const { rows } = await query(
+        `select * from google_calendar_connections where user_id = $1 limit 1`,
+        [userId],
+      );
+      return rows[0] ? mapGoogleCalendar(rows[0]) : null;
+    } catch (err) {
+      if (isUndefinedTableError(err)) return null;
+      throw err;
+    }
+  },
+
+  async upsertGoogleCalendarConnection(
+    userId: string,
+    input: {
+      email: string;
+      credentialsCiphertext: string;
+      credentialsNonce: string;
+    },
+  ): Promise<GoogleCalendarConnection | null> {
+    try {
+      const { rows } = await query(
+        `insert into google_calendar_connections (
+           user_id, email, status, credentials_ciphertext, credentials_nonce
+         ) values ($1, $2, 'active', $3, $4)
+         on conflict (user_id) do update set
+           email = excluded.email,
+           status = 'active',
+           credentials_ciphertext = excluded.credentials_ciphertext,
+           credentials_nonce = excluded.credentials_nonce,
+           updated_at = now()
+         returning *`,
+        [userId, input.email, input.credentialsCiphertext, input.credentialsNonce],
+      );
+      return rows[0] ? mapGoogleCalendar(rows[0]) : null;
+    } catch (err) {
+      if (isUndefinedTableError(err)) return null;
+      throw err;
+    }
+  },
+
+  async updateGoogleCalendarKinds(
+    userId: string,
+    kinds: CrmActivityKind[],
+  ): Promise<GoogleCalendarConnection | null> {
+    try {
+      const { rows } = await query(
+        `update google_calendar_connections
+            set enabled_kinds = $2::text[], updated_at = now()
+          where user_id = $1 and status <> 'revoked'
+          returning *`,
+        [userId, kinds],
+      );
+      return rows[0] ? mapGoogleCalendar(rows[0]) : null;
+    } catch (err) {
+      if (isUndefinedTableError(err)) return null;
+      throw err;
+    }
+  },
+
+  async setGoogleCalendarStatus(
+    userId: string,
+    status: Extract<GoogleCalendarConnectionStatus, "active" | "error">,
+  ): Promise<void> {
+    try {
+      await query(
+        `update google_calendar_connections
+            set status = $2, updated_at = now()
+          where user_id = $1`,
+        [userId, status],
+      );
+    } catch (err) {
+      if (isUndefinedTableError(err)) return;
+      throw err;
+    }
+  },
+
+  async deleteGoogleCalendarConnection(userId: string): Promise<boolean> {
+    try {
+      const deleted = await query(
+        `delete from google_calendar_connections where user_id = $1`,
+        [userId],
+      );
+      return (deleted.rowCount ?? 0) > 0;
+    } catch (err) {
+      if (isUndefinedTableError(err)) return false;
+      throw err;
+    }
+  },
+
+  async setCrmActivityGoogleEventId(
+    userId: string,
+    dealId: string,
+    activityId: string,
+    eventId: string | null,
+  ): Promise<boolean> {
+    try {
+      const updated = await query(
+        eventId
+          ? `update crm_activities a
+                set meta = coalesce(a.meta, '{}'::jsonb) || jsonb_build_object('google_event_id', $4::text)
+               from crm_deals d
+               join crm_pipelines p on p.id = d.pipeline_id
+              where a.id = $1 and a.deal_id = $2 and d.id = a.deal_id and p.user_id = $3`
+          : `update crm_activities a
+                set meta = coalesce(a.meta, '{}'::jsonb) - 'google_event_id'
+               from crm_deals d
+               join crm_pipelines p on p.id = d.pipeline_id
+              where a.id = $1 and a.deal_id = $2 and d.id = a.deal_id and p.user_id = $3`,
+        eventId ? [activityId, dealId, userId, eventId] : [activityId, dealId, userId],
+      );
+      return (updated.rowCount ?? 0) > 0;
+    } catch (err) {
+      if (isUndefinedTableError(err) || isUndefinedColumnError(err)) return false;
       throw err;
     }
   },

@@ -1,8 +1,9 @@
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { formatPhoneDisplay } from "@/lib/crm/dial";
-import { readNoteImages } from "@/lib/crm/note-images";
+import { NOTE_IMAGE_LIMIT, readNoteImages } from "@/lib/crm/note-images";
 import type {
+  CrmActivity,
   CrmDealCard,
   CrmEvent,
   CrmEventKind,
@@ -101,6 +102,27 @@ export function findLigarByCallId(
   const id = normalizeCallId(callId ?? null);
   if (!id) return undefined;
   return events.find((row) => row.kind === "ligar" && row.meta.call_id === id);
+}
+
+/** Copies a planned briefing onto a history row without replacing a note already there. */
+export function applyActivityBriefing(
+  event: Pick<CrmEvent, "body" | "meta">,
+  activity: Pick<CrmActivity, "body" | "meta">,
+): { body: string; meta: CrmEvent["meta"]; changed: boolean } {
+  const body = event.body.trim() ? event.body : activity.body.trim();
+  const current = event.meta.images ?? [];
+  const seen = new Set(current.map((image) => image.path));
+  const images = [...current];
+  for (const image of activity.meta.images ?? []) {
+    if (images.length >= NOTE_IMAGE_LIMIT) break;
+    if (seen.has(image.path)) continue;
+    images.push(image);
+    seen.add(image.path);
+  }
+  const meta: CrmEvent["meta"] = { ...event.meta };
+  if (images.length) meta.images = images;
+  const changed = body !== event.body || images.length !== current.length;
+  return { body, meta, changed };
 }
 
 export function recordingSyncDue(

@@ -7,6 +7,10 @@ import {
 } from "@/lib/crm/lead-sync";
 import { openLigarActivity } from "@/lib/crm/activity";
 import { normalizeCallId } from "@/lib/crm/events";
+import {
+  syncGoogleCalendarRemoval,
+  syncGoogleCalendarSchedule,
+} from "@/lib/integrations/google-calendar-sync";
 import type { CrmDealCard, CrmEvent, CrmNextAction } from "@/lib/crm/types";
 import type { GridRepo } from "@/lib/data/repo";
 import type { CallEventSource, CallOutcome, Search } from "@/lib/types";
@@ -124,6 +128,20 @@ export async function recordCompletedCall(
           callEventId,
           input.callRef,
         );
+        if (ligar && input.completeOpenLigar !== false && written?.event) {
+          await syncGoogleCalendarRemoval(
+            input.userId,
+            ligar.meta.google_event_id,
+          );
+        } else if (written && input.next) {
+          await syncGoogleCalendarSchedule({
+            userId: input.userId,
+            before: deal,
+            after: written.deal,
+            kind: input.next.kind,
+            dueAt: input.next.dueAt,
+          });
+        }
       }
     }
     await advanceCrmOnCall(repo, {

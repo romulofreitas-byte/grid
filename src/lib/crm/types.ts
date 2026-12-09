@@ -340,12 +340,25 @@ export type CrmEventCreateInput = {
   next?: CrmNextAction | null;
 };
 
+export type CrmActivityMeta = {
+  images?: CrmEventImage[];
+  /** Google Calendar event id. Absent until the activity is mirrored. */
+  google_event_id?: string;
+};
+
+export type CrmActivityBriefing = {
+  body?: string;
+  images?: CrmEventImage[];
+};
+
 export type CrmActivity = {
   id: string;
   deal_id: string;
   kind: CrmActivityKind;
   due_at: string;
   status: CrmActivityStatus;
+  body: string;
+  meta: CrmActivityMeta;
   created_at: string;
 };
 

@@ -10,6 +10,7 @@ import { matchesAutomacoesCategory } from "@/lib/crm/types";
 import { IMPORT_RUNS_QUERY_KEY } from "@/lib/crm/import-history";
 import type { PublicImportRun } from "@/lib/crm/import-history";
 import { HUB_SECTIONS, filterHubItems, type HubItem } from "@/lib/integrations/hub";
+import type { GoogleCalendarPublic } from "@/lib/integrations/google-calendar";
 import { useBillingMe } from "@/hooks/useBillingMe";
 import { useConnections } from "@/hooks/useConnections";
 
@@ -43,6 +44,7 @@ function statusForItem(
     webhook: number;
     imports: number;
     voip: Record<string, number>;
+    calendar: "active" | "error" | "off";
   },
 ): string {
   if (item.availability === "soon") return COPY.integracoesStatusSoon;
@@ -64,6 +66,11 @@ function statusForItem(
     return data.imports > 0
       ? COPY.integracoesStatusConnected
       : COPY.integracoesStatusNone;
+  }
+  if (item.id === "google-calendar") {
+    if (data.calendar === "active") return COPY.integracoesStatusConnected;
+    if (data.calendar === "error") return COPY.integracoesStatusReconnect;
+    return COPY.integracoesStatusNone;
   }
   if (item.section === "automacoes") {
     return countLabel(
@@ -124,6 +131,16 @@ export function IntegracoesGallery() {
     enabled: Boolean(billing.data),
   });
 
+  const calendarQuery = useQuery({
+    queryKey: ["google-calendar"],
+    queryFn: async () => {
+      const res = await fetch("/api/integrations/google-calendar");
+      if (!res.ok) throw new Error("calendar");
+      return (await res.json()) as GoogleCalendarPublic;
+    },
+    enabled: Boolean(billing.data),
+  });
+
   const tallies = useMemo(() => {
     const endpoints = inboundQuery.data?.endpoints ?? [];
     const voip: Record<string, number> = {};
@@ -132,6 +149,11 @@ export function IntegracoesGallery() {
       const id = connection.catalog_id ?? connection.provider;
       voip[id] = (voip[id] ?? 0) + 1;
     }
+    const calendarStatus = calendarQuery.data?.status;
+    const calendar: "active" | "error" | "off" =
+      calendarStatus === "active" || calendarStatus === "error"
+        ? calendarStatus
+        : "off";
     return {
       pages: pagesQuery.data?.pages.length ?? 0,
       site: endpoints.filter((row) =>
@@ -142,12 +164,14 @@ export function IntegracoesGallery() {
       ).length,
       imports: importsQuery.data?.length ?? 0,
       voip,
+      calendar,
     };
   }, [
     connectionsQuery.data,
     importsQuery.data?.length,
     inboundQuery.data?.endpoints,
     pagesQuery.data?.pages.length,
+    calendarQuery.data?.status,
   ]);
 
   const visible = filterHubItems(query);
@@ -174,7 +198,9 @@ export function IntegracoesGallery() {
             ? COPY.integracoesSectionCaptacao
             : section.id === "automacoes"
               ? COPY.integracoesSectionAutomacoes
-              : COPY.integracoesSectionTelefonia;
+              : section.id === "agenda"
+                ? COPY.integracoesSectionAgenda
+                : COPY.integracoesSectionTelefonia;
         return (
           <section key={section.id} className="space-y-3">
             <h2 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-podium-muted">

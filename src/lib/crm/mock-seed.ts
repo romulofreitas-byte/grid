@@ -230,6 +230,8 @@ export function seedCrmStore(store: MockStore, now = Date.now()): void {
           kind: row.activity.kind,
           due_at: new Date(now + row.activity.dueOffsetMs).toISOString(),
           status: "open",
+          body: "",
+          meta: {},
           created_at: created,
         });
       }

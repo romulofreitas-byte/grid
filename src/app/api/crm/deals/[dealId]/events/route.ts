@@ -6,6 +6,7 @@ import { fromDatetimeLocal } from "@/lib/crm/activity";
 import { syncDealCallRecordings } from "@/lib/crm/sync-call-recording";
 import { claimNoteImages } from "@/lib/crm/note-images";
 import { eventCreateSchema } from "@/lib/crm/schema";
+import { syncGoogleCalendarSchedule } from "@/lib/integrations/google-calendar-sync";
 import type { CrmEvent } from "@/lib/crm/types";
 
 export async function GET(
@@ -53,12 +54,23 @@ export async function POST(
     if (!images) return jsonError("Imagem inválida.");
     meta.images = images;
   }
-  const result = await getRepo().createCrmEvent(gated.userId, dealId, {
+  const repo = getRepo();
+  const before = next ? await repo.getCrmDeal(gated.userId, dealId) : null;
+  const result = await repo.createCrmEvent(gated.userId, dealId, {
     kind: parsed.data.kind,
     body: parsed.data.body,
     meta,
     next,
   });
   if (!result) return jsonError("Negócio não encontrado.", 404);
+  if (next) {
+    await syncGoogleCalendarSchedule({
+      userId: gated.userId,
+      before,
+      after: result.deal,
+      kind: next.kind,
+      dueAt: next.dueAt,
+    });
+  }
   return NextResponse.json(result);
 }

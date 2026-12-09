@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CRM_EVENT_HISTORY_LIMIT,
+  applyActivityBriefing,
   callRecordingReady,
   closedDealCount,
   eventTitle,
@@ -115,6 +116,31 @@ describe("readCrmEventMeta", () => {
         ],
       }).images,
     ).toEqual([{ path: "user_1/deal_1/print.png", mime: "image/png" }]);
+  });
+});
+
+describe("applyActivityBriefing", () => {
+  const image = {
+    path: "user/deal/print.jpg",
+    mime: "image/jpeg" as const,
+  };
+
+  it("fills an empty call row and keeps a note that is already there", () => {
+    const filled = applyActivityBriefing(
+      { body: "", meta: { call_event_id: "2ee13fa4-975c-499d-bbb8-5177ff418316" } },
+      { body: "Ligar na quinta", meta: { images: [image] } },
+    );
+    expect(filled.body).toBe("Ligar na quinta");
+    expect(filled.meta.call_event_id).toBe("2ee13fa4-975c-499d-bbb8-5177ff418316");
+    expect(filled.meta.images).toEqual([image]);
+    expect(filled.changed).toBe(true);
+
+    const kept = applyActivityBriefing(
+      { body: "Falou com a recepção", meta: {} },
+      { body: "Ligar na quinta", meta: { images: [image] } },
+    );
+    expect(kept.body).toBe("Falou com a recepção");
+    expect(kept.meta.images).toEqual([image]);
   });
 });
 

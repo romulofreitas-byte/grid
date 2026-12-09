@@ -6,7 +6,7 @@ import {
   type IntegrationCatalogItem,
 } from "./catalog";
 
-export type HubSectionId = "captacao" | "automacoes" | "telefonia";
+export type HubSectionId = "captacao" | "automacoes" | "agenda" | "telefonia";
 
 export type HubItem = {
   id: string;
@@ -22,6 +22,7 @@ export type HubItem = {
 export const HUB_SECTIONS: Array<{ id: HubSectionId; label: string }> = [
   { id: "captacao", label: "Captação" },
   { id: "automacoes", label: "Automações" },
+  { id: "agenda", label: "Agenda" },
   { id: "telefonia", label: "Telefonia" },
 ];
 
@@ -54,6 +55,19 @@ const CAPTURE_ITEMS: HubItem[] = [
     logo: "/integrations/sheets.svg",
     initials: "Pl",
     href: "/importacoes",
+    availability: "live",
+  },
+];
+
+const AGENDA_ITEMS: HubItem[] = [
+  {
+    id: "google-calendar",
+    name: "Google Calendar",
+    section: "agenda",
+    accent: "#4285F4",
+    logo: "/integrations/google-calendar.svg",
+    initials: "GC",
+    href: "/integracoes/google-calendar",
     availability: "live",
   },
 ];
@@ -98,7 +112,7 @@ function buildHubItems(): HubItem[] {
       availability,
     );
   });
-  return [...CAPTURE_ITEMS, ...automacoes, ...telefonia];
+  return [...CAPTURE_ITEMS, ...automacoes, ...AGENDA_ITEMS, ...telefonia];
 }
 
 export const HUB_ITEMS: HubItem[] = buildHubItems();

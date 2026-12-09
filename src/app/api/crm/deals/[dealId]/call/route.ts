@@ -4,6 +4,7 @@ import { guardCrmApi, jsonError, readJson } from "@/app/api/crm/_http";
 import { getRepo } from "@/lib/data";
 import { fromDatetimeLocal } from "@/lib/crm/activity";
 import { logCallSchema } from "@/lib/crm/schema";
+import { syncGoogleCalendarSchedule } from "@/lib/integrations/google-calendar-sync";
 
 export async function POST(
   req: Request,
@@ -24,7 +25,9 @@ export async function POST(
     if (!dueAt) return jsonError("Horário da próxima ação inválido.");
     next = { kind: next.kind, dueAt };
   }
-  const result = await getRepo().logCrmCall(
+  const repo = getRepo();
+  const before = next ? await repo.getCrmDeal(gated.userId, dealId) : null;
+  const result = await repo.logCrmCall(
     gated.userId,
     dealId,
     parsed.data.notes,
@@ -32,5 +35,14 @@ export async function POST(
     parsed.data.phone,
   );
   if (!result) return jsonError("Negócio não encontrado.", 404);
+  if (next) {
+    await syncGoogleCalendarSchedule({
+      userId: gated.userId,
+      before,
+      after: result.deal,
+      kind: next.kind,
+      dueAt: next.dueAt,
+    });
+  }
   return NextResponse.json(result);
 }

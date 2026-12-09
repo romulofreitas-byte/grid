@@ -26,6 +26,10 @@ describe("integration hub catalog", () => {
   it("keeps unique ids and live Meta / 3C Plus hrefs", () => {
     expect(new Set(HUB_ITEMS.map((item) => item.id)).size).toBe(HUB_ITEMS.length);
     expect(getHubItem("meta")?.href).toBe("/integracoes/meta");
+    expect(getHubItem("google-calendar")?.href).toBe("/integracoes/google-calendar");
+    expect(hubItemsBySection("agenda").map((item) => item.id)).toEqual([
+      "google-calendar",
+    ]);
     expect(getHubItem("3cplus")?.href).toMatch(/tab=discador/);
     expect(getHubItem("api4com")?.href).toMatch(/provider=api4com/);
     expect(getHubItem("asterisk")?.availability).toBe("soon");

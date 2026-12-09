@@ -17,6 +17,8 @@ function open(due: Date): CrmActivity {
     kind: "ligar",
     due_at: due.toISOString(),
     status: "open",
+    body: "",
+    meta: {},
     created_at: due.toISOString(),
   };
 }

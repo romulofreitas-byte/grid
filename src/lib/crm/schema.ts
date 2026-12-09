@@ -240,10 +240,17 @@ export const searchDeleteSchema = z.object({
 
 export const activityKindSchema = z.enum(CRM_ACTIVITY_KINDS);
 
+const noteImageSchema = z.object({
+  path: z.string().trim().min(1).max(200),
+  mime: z.enum(["image/jpeg", "image/png", "image/webp"]),
+});
+
 export const scheduleSchema = z.object({
   kind: activityKindSchema,
   dueAt: z.string().min(10).max(40),
   activityId: z.string().uuid().optional(),
+  body: z.string().max(4000).optional(),
+  images: z.array(noteImageSchema).max(3).optional(),
 });
 
 export const completeSchema = z.object({
@@ -259,11 +266,6 @@ export const logCallSchema = z.object({
 });
 
 export const eventKindSchema = z.enum(CRM_EVENT_KINDS);
-
-const noteImageSchema = z.object({
-  path: z.string().trim().min(1).max(200),
-  mime: z.enum(["image/jpeg", "image/png", "image/webp"]),
-});
 
 export const eventCreateSchema = z.object({
   kind: eventKindSchema,

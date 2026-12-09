@@ -234,6 +234,8 @@ create table if not exists crm_activities (
   kind        text not null,
   due_at      timestamptz not null,
   status      text not null default 'open',
+  body        text not null default '',
+  meta        jsonb not null default '{}'::jsonb,
   created_at  timestamptz not null default now(),
   constraint crm_activities_kind_chk
     check (kind in ('ligar', 'whatsapp', 'email', 'reuniao', 'followup', 'proposta', 'nota')),
@@ -244,6 +246,8 @@ create index if not exists crm_activities_deal_idx
   on crm_activities (deal_id, status);
 create unique index if not exists crm_activities_one_open
   on crm_activities (deal_id) where status = 'open';
+alter table crm_activities add column if not exists body text not null default '';
+alter table crm_activities add column if not exists meta jsonb not null default '{}'::jsonb;
 
 create table if not exists crm_meta_connections (
   id                      uuid primary key default gen_random_uuid(),
@@ -364,4 +368,25 @@ begin
       foreign key (active_meta_id) references metas(id) on delete set null;
   end if;
 end $$;
+
+create table if not exists google_calendar_connections (
+  user_id                 uuid primary key references profiles(id) on delete cascade,
+  email                   text not null default '',
+  status                  text not null default 'active',
+  credentials_ciphertext  text not null,
+  credentials_nonce       text not null,
+  enabled_kinds           text[] not null default array[
+    'ligar', 'whatsapp', 'email', 'reuniao', 'followup', 'proposta', 'nota'
+  ],
+  created_at              timestamptz not null default now(),
+  updated_at              timestamptz not null default now(),
+  constraint google_calendar_connections_status_chk
+    check (status in ('active', 'error', 'revoked'))
+);
+
+alter table google_calendar_connections enable row level security;
+
+drop policy if exists google_calendar_connections_own on google_calendar_connections;
+create policy google_calendar_connections_own on google_calendar_connections
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
