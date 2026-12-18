@@ -285,7 +285,7 @@ function LineChart({
   const hoverIndex = hover != null && hover < data.length ? hover : null;
   const hoverRow = hoverIndex == null ? null : data[hoverIndex];
   const tipSource =
-    hoverRow == null
+    hoverRow == null || hoverIndex == null
       ? null
       : (pointTip?.(hoverRow, hoverIndex) ?? {
           title: shortDay(String(hoverRow.day ?? "")),
