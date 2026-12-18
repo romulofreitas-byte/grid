@@ -2,9 +2,16 @@
 
 import { AnimatedNumber, MountFade, useMountFill } from "@/components/AnimatedNumber";
 import { ChartEmpty } from "@/components/charts/ChartCard";
-import { CHART, formatInt, proportionalWidthPct, shortDay } from "@/components/charts/chartTheme";
+import {
+  CHART,
+  formatInt,
+  proportionalWidthPct,
+  shortDay,
+  tooltipStyle,
+} from "@/components/charts/chartTheme";
 import { cn } from "@/lib/utils";
 import { useReducedMotion } from "framer-motion";
+import { useId, useState, type PointerEvent } from "react";
 
 function polar(cx: number, cy: number, r: number, angle: number): [number, number] {
   const rad = ((angle - 90) * Math.PI) / 180;
@@ -184,24 +191,43 @@ export function ChartHBar({
   );
 }
 
-function lineChart({
+export type ChartSeries = { key: string; name: string; color: string };
+
+export type ChartTip = {
+  title: string;
+  lines: { key: string; color: string; text: string }[];
+};
+
+function LineChart({
   data,
   series,
   stacked,
   asMoney,
+  pointTip,
+  highlightDay,
 }: {
   data: Record<string, string | number>[];
-  series: { key: string; name: string; color: string }[];
+  series: ChartSeries[];
   stacked?: boolean;
   asMoney?: boolean;
+  pointTip?: (row: Record<string, string | number>, index: number) => ChartTip;
+  highlightDay?: string;
 }) {
+  const filled = useMountFill();
+  const reduce = useReducedMotion();
+  const clipId = useId().replace(/:/g, "");
+  const [only, setOnly] = useState<string | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
   if (data.length === 0) return <ChartEmpty />;
+
+  const visible = series.filter((item) => only == null || item.key === only);
+  const drawn = visible.length > 0 ? visible : series;
   const width = 320;
   const height = 160;
   const pad = { l: asMoney ? 44 : 32, r: 8, t: 8, b: 22 };
   const innerW = width - pad.l - pad.r;
   const innerH = height - pad.t - pad.b;
-  const keys = series.map((item) => item.key);
+  const keys = drawn.map((item) => item.key);
   const totals = data.map((row) =>
     stacked
       ? keys.reduce((sum, key) => sum + Number(row[key] ?? 0), 0)
@@ -212,7 +238,7 @@ function lineChart({
     pad.l + (data.length === 1 ? innerW / 2 : (i / (data.length - 1)) * innerW);
   const y = (value: number) => pad.t + innerH - (value / max) * innerH;
 
-  const paths = series.map((item, seriesIndex) => {
+  const paths = drawn.map((item, seriesIndex) => {
     const top = data.map((row, i) => {
       const value = Number(row[item.key] ?? 0);
       const below = stacked
@@ -231,79 +257,216 @@ function lineChart({
           .map((point) => `L ${point.x.toFixed(1)} ${point.base.toFixed(1)}`)
           .join(" ")} Z`
       : `${line} L ${top[top.length - 1]!.x.toFixed(1)} ${y(0).toFixed(1)} L ${top[0]!.x.toFixed(1)} ${y(0).toFixed(1)} Z`;
-    return { ...item, line, area };
+    return { ...item, line, area, points: top };
   });
 
   const ticks = [0, 0.5, 1].map((t) => max * t);
   const labelEvery = Math.max(1, Math.ceil(data.length / 6));
+  const band = data.length <= 1 ? 8 : innerW / (data.length - 1) / 2;
+  const draw = reduce ? undefined : "stroke-dashoffset 900ms ease-out";
+  const rise = reduce ? undefined : "transform 700ms ease-out";
+
+  function move(event: PointerEvent<SVGSVGElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const vx = ((event.clientX - rect.left) / rect.width) * width;
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < data.length; i++) {
+      const dist = Math.abs(x(i) - vx);
+      if (dist < bestDist) {
+        best = i;
+        bestDist = dist;
+      }
+    }
+    setHover((current) => (current === best ? current : best));
+  }
+
+  const hoverIndex = hover != null && hover < data.length ? hover : null;
+  const hoverRow = hoverIndex == null ? null : data[hoverIndex];
+  const tipSource =
+    hoverRow == null
+      ? null
+      : (pointTip?.(hoverRow, hoverIndex) ?? {
+          title: shortDay(String(hoverRow.day ?? "")),
+          lines: drawn.map((item) => ({
+            key: item.key,
+            color: item.color,
+            text: `${item.name}: ${
+              asMoney
+                ? money(Number(hoverRow[item.key] ?? 0))
+                : formatInt(Number(hoverRow[item.key] ?? 0))
+            }`,
+          })),
+        });
+  const visibleKeys = new Set(drawn.map((item) => item.key));
+  const tip = tipSource
+    ? { title: tipSource.title, lines: tipSource.lines.filter((line) => visibleKeys.has(line.key)) }
+    : null;
+  const hoverX = hoverIndex == null ? 0 : x(hoverIndex);
 
   return (
     <div>
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-56 w-full">
-        {ticks.map((tick) => (
-          <g key={tick}>
-            <line
-              x1={pad.l}
-              x2={width - pad.r}
-              y1={y(tick)}
-              y2={y(tick)}
-              stroke={CHART.grid}
+      <div className="relative">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="h-56 w-full"
+          onPointerMove={move}
+          onPointerLeave={() => setHover(null)}
+        >
+          {ticks.map((tick) => (
+            <g key={tick}>
+              <line
+                x1={pad.l}
+                x2={width - pad.r}
+                y1={y(tick)}
+                y2={y(tick)}
+                stroke={CHART.grid}
+              />
+              <text
+                x={pad.l - 4}
+                y={y(tick) + 3}
+                textAnchor="end"
+                fill={CHART.tick}
+                fontSize="8"
+              >
+                {asMoney
+                  ? new Intl.NumberFormat("pt-BR", { notation: "compact" }).format(tick / 100)
+                  : formatInt(Math.round(tick))}
+              </text>
+            </g>
+          ))}
+          {highlightDay
+            ? data.map((row, i) =>
+                String(row.day) === highlightDay ? (
+                  <rect
+                    key={`hi-${String(row.day)}`}
+                    x={x(i) - band}
+                    y={pad.t}
+                    width={band * 2}
+                    height={innerH}
+                    fill={CHART.active}
+                    opacity={0.14}
+                  />
+                ) : null,
+              )
+            : null}
+          <g
+            clipPath={`url(#${clipId})`}
+            style={{
+              transformBox: "fill-box",
+              transformOrigin: "center bottom",
+              transform: filled ? "scaleY(1)" : "scaleY(0)",
+              transition: rise,
+            }}
+          >
+            {paths.map((item) => (
+              <path key={`${item.key}-area`} d={item.area} fill={item.color} opacity={0.28} />
+            ))}
+          </g>
+          <clipPath id={clipId}>
+            <rect x="0" y="0" width={width} height={height} />
+          </clipPath>
+          {paths.map((item) => (
+            <path
+              key={item.key}
+              d={item.line}
+              fill="none"
+              stroke={item.color}
+              strokeWidth="1.6"
+              pathLength={1}
+              strokeDasharray={1}
+              strokeDashoffset={filled ? 0 : 1}
+              style={{ transition: draw }}
             />
-            <text
-              x={pad.l - 4}
-              y={y(tick) + 3}
-              textAnchor="end"
-              fill={CHART.tick}
-              fontSize="8"
-            >
-              {asMoney
-                ? new Intl.NumberFormat("pt-BR", { notation: "compact" }).format(tick / 100)
-                : formatInt(Math.round(tick))}
-            </text>
-          </g>
-        ))}
-        {paths.map((item) => (
-          <g key={item.key}>
-            <path d={item.area} fill={item.color} opacity={0.28} />
-            <path d={item.line} fill="none" stroke={item.color} strokeWidth="1.6" />
-          </g>
-        ))}
-        {data.map((row, i) =>
-          i % labelEvery === 0 || i === data.length - 1 ? (
-            <text
-              key={String(row.day)}
-              x={x(i)}
-              y={height - 6}
-              textAnchor="middle"
-              fill={CHART.tick}
-              fontSize="8"
-            >
-              {shortDay(String(row.day))}
-            </text>
-          ) : null,
-        )}
-      </svg>
+          ))}
+          {hoverIndex != null ? (
+            <g>
+              <line
+                x1={hoverX}
+                x2={hoverX}
+                y1={pad.t}
+                y2={height - pad.b}
+                stroke={CHART.meta}
+                strokeDasharray="2 2"
+              />
+              {paths.map((item) => {
+                const point = item.points[hoverIndex];
+                if (!point) return null;
+                return <circle key={`${item.key}-dot`} cx={point.x} cy={point.y} r="2.6" fill={item.color} />;
+              })}
+            </g>
+          ) : null}
+          {data.map((row, i) =>
+            i % labelEvery === 0 || i === data.length - 1 ? (
+              <text
+                key={String(row.day)}
+                x={x(i)}
+                y={height - 6}
+                textAnchor="middle"
+                fill={String(row.day) === highlightDay ? CHART.active : CHART.tick}
+                fontSize="8"
+                fontWeight={String(row.day) === highlightDay ? 700 : 400}
+              >
+                {shortDay(String(row.day))}
+              </text>
+            ) : null,
+          )}
+        </svg>
+        {tip && tip.lines.length > 0 && hoverIndex != null ? (
+          <div
+            className="pointer-events-none absolute z-10 min-w-[8.5rem] px-2.5 py-1.5"
+            style={{
+              ...tooltipStyle,
+              left: `${(hoverX / width) * 100}%`,
+              top: 6,
+              transform: hoverX > width * 0.62 ? "translate(calc(-100% - 8px), 0)" : "translate(8px, 0)",
+            }}
+          >
+            <p className="text-[11px] font-semibold text-podium-white">{tip.title}</p>
+            <ul className="mt-1 space-y-0.5">
+              {tip.lines.map((line) => (
+                <li key={`${line.key}-${line.text}`} className="flex items-center gap-1.5 text-[11px] text-podium-gray">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: line.color }} />
+                  {line.text}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
       <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-podium-gray">
-        {series.map((item) => (
-          <li key={item.key} className="flex items-center gap-1.5">
-            <span
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: item.color }}
-            />
-            {item.name}
-          </li>
-        ))}
+        {series.map((item) => {
+          const on = only == null || only === item.key;
+          return (
+            <li key={item.key}>
+              <button
+                type="button"
+                aria-pressed={on}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-sm hover:text-podium-white",
+                  !on && "opacity-40",
+                )}
+                onClick={() => setOnly((current) => (current === item.key ? null : item.key))}
+              >
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: item.color }}
+                />
+                {item.name}
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      {data.length > 0 ? (
-        <p className="sr-only">
-          {series
-            .map((item) => {
-              const last = Number(data[data.length - 1]?.[item.key] ?? 0);
-              return `${item.name}: ${asMoney ? money(last) : formatInt(last)}`;
-            })
-            .join("; ")}
-        </p>
-      ) : null}
+      <p className="sr-only">
+        {series
+          .map((item) => {
+            const last = Number(data[data.length - 1]?.[item.key] ?? 0);
+            return `${item.name}: ${asMoney ? money(last) : formatInt(last)}`;
+          })
+          .join("; ")}
+      </p>
     </div>
   );
 }
@@ -312,24 +475,49 @@ export function ChartStackedArea({
   data,
   series,
   asMoney = false,
+  pointTip,
+  highlightDay,
 }: {
   data: Record<string, string | number>[];
-  series: { key: string; name: string; color: string }[];
+  series: ChartSeries[];
   asMoney?: boolean;
+  pointTip?: (row: Record<string, string | number>, index: number) => ChartTip;
+  highlightDay?: string;
 }) {
-  return lineChart({ data, series, stacked: true, asMoney });
+  return (
+    <LineChart
+      data={data}
+      series={series}
+      stacked
+      asMoney={asMoney}
+      pointTip={pointTip}
+      highlightDay={highlightDay}
+    />
+  );
 }
 
 export function ChartLines({
   data,
   series,
   asMoney = false,
+  pointTip,
+  highlightDay,
 }: {
   data: Record<string, string | number>[];
-  series: { key: string; name: string; color: string }[];
+  series: ChartSeries[];
   asMoney?: boolean;
+  pointTip?: (row: Record<string, string | number>, index: number) => ChartTip;
+  highlightDay?: string;
 }) {
-  return lineChart({ data, series, stacked: false, asMoney });
+  return (
+    <LineChart
+      data={data}
+      series={series}
+      asMoney={asMoney}
+      pointTip={pointTip}
+      highlightDay={highlightDay}
+    />
+  );
 }
 
 export function ChartFunnel({

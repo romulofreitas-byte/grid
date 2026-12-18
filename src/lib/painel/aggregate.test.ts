@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aggregatePainel } from "./aggregate";
+import { callsExpectedNow } from "./period";
 import type { PainelSnapshot } from "./types";
 
 const NOW = new Date("2026-09-03T18:00:00.000Z");
@@ -219,5 +220,77 @@ describe("aggregatePainel", () => {
       ["entrada", 2],
       ["reuniao_agendada", 1],
     ]);
+  });
+
+  it("charts calls and billed wins, and leaves amount-less wins out of the sum", () => {
+    const metrics = aggregatePainel(
+      snapshot({
+        range: "7d",
+        callCreatedAt: ["2026-09-03T15:00:00.000Z", "2026-09-03T16:00:00.000Z"],
+        decisorCreatedAt: ["2026-09-03T16:00:00.000Z"],
+        deals: [
+          {
+            id: "d-won",
+            company_name: "Ganho Ltda",
+            pipeline_id: "p1",
+            stage_id: "s-contrato",
+            stage_nome: "Contrato fechado",
+            canonical_key: "contrato_fechado",
+            outcome: "won",
+            amount_cents: 400000,
+            created_at: "2026-09-02T12:00:00.000Z",
+            updated_at: "2026-09-02T12:00:00.000Z",
+          },
+          {
+            id: "d-empty",
+            company_name: "Ganho sem valor",
+            pipeline_id: "p1",
+            stage_id: "s-contrato",
+            stage_nome: "Contrato fechado",
+            canonical_key: "contrato_fechado",
+            outcome: "won",
+            amount_cents: null,
+            created_at: "2026-09-03T12:00:00.000Z",
+            updated_at: "2026-09-03T12:00:00.000Z",
+          },
+        ],
+        outcomeEvents: [
+          { deal_id: "d-won", created_at: "2026-09-02T12:00:00.000Z", outcome: "won" },
+          { deal_id: "d-empty", created_at: "2026-09-03T15:00:00.000Z", outcome: "won" },
+        ],
+      }),
+    );
+
+    expect(metrics.history).toHaveLength(7);
+    const today = metrics.history.find((row) => row.day === "2026-09-03");
+    expect(today).toMatchObject({ calls: 2, decisores: 1, billedCents: 0, wonWithAmount: 0 });
+    const billed = metrics.history.find((row) => row.day === "2026-09-02");
+    expect(billed).toMatchObject({ calls: 0, billedCents: 400000, wonWithAmount: 1 });
+    expect(metrics.kpis.wonWithoutAmount).toBe(1);
+    expect(metrics.kpis.billedPeriodCents).toBe(400000);
+  });
+
+  it("keeps seven days on Hoje and sixteen weeks on Tudo", () => {
+    const today = aggregatePainel(snapshot({ range: "today" }));
+    expect(today.history).toHaveLength(7);
+    expect(today.history[today.history.length - 1]?.day).toBe("2026-09-03");
+
+    const all = aggregatePainel(
+      snapshot({
+        range: "all",
+        callCreatedAt: ["2026-09-03T15:00:00.000Z"],
+      }),
+    );
+    expect(all.history).toHaveLength(16);
+    expect(all.history.reduce((sum, row) => sum + row.calls, 0)).toBe(1);
+    const keys = all.history.map((row) => row.day);
+    expect(new Set(keys).size).toBe(16);
+  });
+
+  it("paces the day against an 8h–18h São Paulo shift", () => {
+    expect(callsExpectedNow(20, new Date("2026-09-03T10:30:00.000Z"))).toBe(0);
+    expect(callsExpectedNow(20, NOW)).toBe(14);
+    expect(callsExpectedNow(20, new Date("2026-09-03T22:00:00.000Z"))).toBe(20);
+    expect(callsExpectedNow(0, NOW)).toBe(0);
   });
 });

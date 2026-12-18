@@ -6,11 +6,12 @@ import {
 } from "@/lib/crm/cadence";
 import type { CrmActivityKind } from "@/lib/crm/types";
 import { callStreak, callsOnDay, saoPauloDay } from "@/lib/call-stats";
-import { inPeriod, lastNDays, periodStartMs } from "@/lib/painel/period";
+import { historyBuckets, inPeriod, lastNDays, periodStartMs } from "@/lib/painel/period";
 import type {
   PainelActivityRow,
   PainelDealRow,
   PainelFunnelStep,
+  PainelHistoryPoint,
   PainelKpis,
   PainelMetrics,
   PainelNamedCount,
@@ -188,6 +189,7 @@ export function emptyPainelMetrics(partial: {
       leadStatus: [],
     },
     habit: partial.habit ?? [],
+    history: [],
   };
 }
 
@@ -248,6 +250,7 @@ export function aggregatePainel(input: PainelSnapshot): Omit<
   const followupCounts = { overdue: 0, today: 0, scheduled: 0, none: 0 };
   const funnelCounts = new Map<string, number>(FUNNEL.map((step) => [step.id, 0]));
   const tasks: PainelTaskRow[] = [];
+  const moneyByDay = new Map<string, { cents: number; wins: number }>();
 
   for (const deal of input.deals) {
     const rank = funnelRank(deal);
@@ -303,6 +306,13 @@ export function aggregatePainel(input: PainelSnapshot): Omit<
 
     if (deal.outcome === "won" || deal.outcome === "lost") {
       const when = latestOutcomeAt(deal.id, input.outcomeEvents, deal.updated_at);
+      if (deal.outcome === "won" && deal.amount_cents != null) {
+        const day = saoPauloDay(when);
+        const slot = moneyByDay.get(day) ?? { cents: 0, wins: 0 };
+        slot.cents += deal.amount_cents;
+        slot.wins += 1;
+        moneyByDay.set(day, slot);
+      }
       if (!inPeriod(when, startMs)) continue;
       if (deal.outcome === "won") {
         wonPeriod += 1;
@@ -348,6 +358,8 @@ export function aggregatePainel(input: PainelSnapshot): Omit<
     { id: "lost", name: "Perdido", value: lostPeriod },
   ];
 
+  const history = buildHistory(input, moneyByDay);
+
   const overdueTasks = tasks
     .filter((row) => row.kind === "overdue")
     .sort((a, b) => (b.overdueDays ?? 0) - (a.overdueDays ?? 0))
@@ -380,6 +392,39 @@ export function aggregatePainel(input: PainelSnapshot): Omit<
     outcomes,
     lists,
     habit,
+    history,
     tasks: [...overdueTasks, ...wonTasks],
   };
+}
+
+function tallyDays(isos: string[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const iso of isos) {
+    const day = saoPauloDay(iso);
+    map.set(day, (map.get(day) ?? 0) + 1);
+  }
+  return map;
+}
+
+function buildHistory(
+  input: PainelSnapshot,
+  moneyByDay: Map<string, { cents: number; wins: number }>,
+): PainelHistoryPoint[] {
+  const callsByDay = tallyDays(input.callCreatedAt);
+  const decisoresByDay = tallyDays(input.decisorCreatedAt);
+  return historyBuckets(input.range, input.now).map((bucket) => {
+    let calls = 0;
+    let decisores = 0;
+    let billedCents = 0;
+    let wonWithAmount = 0;
+    for (const day of bucket.days) {
+      calls += callsByDay.get(day) ?? 0;
+      decisores += decisoresByDay.get(day) ?? 0;
+      const money = moneyByDay.get(day);
+      if (!money) continue;
+      billedCents += money.cents;
+      wonWithAmount += money.wins;
+    }
+    return { day: bucket.key, calls, decisores, billedCents, wonWithAmount };
+  });
 }

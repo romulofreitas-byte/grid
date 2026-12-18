@@ -21,6 +21,16 @@ export type PainelDayPoint = {
   meta: number;
 };
 
+/** One bucket of the painel history chart. `day` is the calendar day, or the Monday of the week when the range is "all". */
+export type PainelHistoryPoint = {
+  day: string;
+  calls: number;
+  decisores: number;
+  billedCents: number;
+  /** Closed wins in the bucket that carried a value. Amount-less wins stay out of billedCents. */
+  wonWithAmount: number;
+};
+
 export type PainelTaskRow = {
   id: string;
   kind: "overdue" | "won";
@@ -74,6 +84,7 @@ export type PainelMetrics = {
     leadStatus: PainelNamedCount[];
   };
   habit: PainelDayPoint[];
+  history: PainelHistoryPoint[];
   tasks: PainelTaskRow[];
 };
 

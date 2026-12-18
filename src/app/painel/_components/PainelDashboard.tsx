@@ -13,9 +13,11 @@ import {
   ChartFunnel,
   ChartHBar,
   ChartHeatstrip,
+  ChartLines,
   ChartSplitBar,
+  ChartStackedArea,
 } from "@/components/charts/Charts";
-import { CHART, formatInt } from "@/components/charts/chartTheme";
+import { CHART, formatInt, shortDay } from "@/components/charts/chartTheme";
 import { GlassCard } from "@/components/GlassCard";
 import { Hint } from "@/components/Hint";
 import { SectionTitle } from "@/components/SectionTitle";
@@ -33,6 +35,7 @@ import {
   parsePainelFilters,
   type PainelFilters,
 } from "@/lib/painel/filters";
+import { callsExpectedNow } from "@/lib/painel/period";
 import type { PainelMetrics, PainelRange, PainelTaskRow } from "@/lib/painel/types";
 import { ProductTour } from "@/components/tour/ProductTour";
 import { Select } from "@/components/ui/Select";
@@ -605,6 +608,165 @@ export function PainelDashboard() {
   );
 }
 
+function historyBadge(range: PainelRange): string {
+  if (range === "today") return "7 dias";
+  if (range === "all") return "16 semanas";
+  return painelRangeLabel(range);
+}
+
+function PainelHistory({
+  m,
+  callGoal,
+}: {
+  m: PainelMetrics;
+  callGoal: number;
+}) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const history = m.history ?? [];
+  const calls = history.reduce((sum, row) => sum + row.calls, 0);
+  const decisores = history.reduce((sum, row) => sum + row.decisores, 0);
+  const billed = history.reduce((sum, row) => sum + row.billedCents, 0);
+  const wins = history.reduce((sum, row) => sum + row.wonWithAmount, 0);
+  const conversion = calls > 0 ? Math.round((decisores / calls) * 100) : null;
+  const ticket = wins > 0 ? Math.round(billed / wins) : null;
+  const expected = callsExpectedNow(callGoal, now);
+  const callsToday = m.kpis.callsToday;
+  const highlightDay = m.range === "today" ? history[history.length - 1]?.day : undefined;
+  const badge = historyBadge(m.range);
+  const weekly = m.range === "all";
+  const callRows = history.map((row) => ({
+    day: row.day,
+    calls: row.calls,
+    decisores: row.decisores,
+  }));
+  const moneyRows = history.map((row) => ({
+    day: row.day,
+    billedCents: row.billedCents,
+  }));
+  const paceLabel =
+    callGoal <= 0
+      ? "Sem meta de discagem"
+      : callsToday >= expected
+        ? "No ritmo"
+        : "Atrás do ritmo";
+
+  return (
+    <div>
+      <SectionTitle>Histórico</SectionTitle>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <GlassCard className="p-3" hover={false}>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-podium-muted">
+            Ritmo do dia
+          </p>
+          <p className="mt-2 text-xl font-semibold tabular-nums tracking-tight">
+            <AnimatedNumber value={callsToday} format="int" />
+            <span className="text-sm font-medium text-podium-muted">
+              {" "}
+              de <AnimatedNumber value={expected} format="int" />
+            </span>
+          </p>
+          <Hint className="mt-1">{paceLabel}. Expediente das 8h às 18h.</Hint>
+        </GlassCard>
+        <GlassCard className="p-3" hover={false}>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-podium-muted">
+            Conversão
+          </p>
+          <p className="mt-2 text-xl font-semibold tabular-nums tracking-tight">
+            {conversion == null ? "—" : <AnimatedNumber value={conversion} format="pct" />}
+          </p>
+          <Hint className="mt-1">Discagem para decisor neste gráfico.</Hint>
+        </GlassCard>
+        <GlassCard className="p-3" hover={false}>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-podium-muted">
+            Ticket médio
+          </p>
+          <p className="mt-2 truncate text-xl font-semibold tabular-nums tracking-tight">
+            {ticket == null ? "—" : <AnimatedNumber value={ticket} format="brl" />}
+          </p>
+          <Hint className="mt-1">Ganhos com valor, no mesmo recorte.</Hint>
+        </GlassCard>
+      </div>
+      <div className="mt-3 grid items-stretch gap-3 lg:grid-cols-2">
+        <ChartCard
+          title="Ligações"
+          badge={badge}
+          hint={
+            weekly
+              ? "Cada ponto é uma semana. A meta do tooltip é a diária."
+              : "Discagens e contatos com decisor. Hoje mostra a semana e marca o dia."
+          }
+        >
+          <ChartLines
+            data={callRows}
+            highlightDay={highlightDay}
+            series={[
+              { key: "calls", name: "Discagens", color: CHART.calls },
+              { key: "decisores", name: "Com decisor", color: CHART.searches },
+            ]}
+            pointTip={(row) => ({
+              title: weekly ? `Semana ${shortDay(String(row.day))}` : shortDay(String(row.day)),
+              lines: [
+                {
+                  key: "calls",
+                  color: CHART.calls,
+                  text: weekly
+                    ? `Discagens: ${formatInt(Number(row.calls))} · meta ${formatInt(callGoal)}/dia`
+                    : `Discagens: ${formatInt(Number(row.calls))} de ${formatInt(callGoal)}`,
+                },
+                {
+                  key: "decisores",
+                  color: CHART.searches,
+                  text: `Com decisor: ${formatInt(Number(row.decisores))}`,
+                },
+              ],
+            })}
+          />
+        </ChartCard>
+        <ChartCard
+          title="Ganhos"
+          badge={badge}
+          hint={
+            weekly
+              ? "Valor fechado por semana. O ponto mostra a semana e o acumulado."
+              : "Valor fechado por dia. O ponto mostra o dia e o acumulado."
+          }
+        >
+          <ChartStackedArea
+            data={moneyRows}
+            asMoney
+            highlightDay={highlightDay}
+            series={[{ key: "billedCents", name: "Faturado", color: CHART.won }]}
+            pointTip={(row, index) => {
+              const running = moneyRows
+                .slice(0, index + 1)
+                .reduce((sum, item) => sum + item.billedCents, 0);
+              return {
+                title: weekly ? `Semana ${shortDay(String(row.day))}` : shortDay(String(row.day)),
+                lines: [
+                  {
+                    key: "billedCents",
+                    color: CHART.won,
+                    text: `${weekly ? "Na semana" : "No dia"}: ${formatBrl(Number(row.billedCents))}`,
+                  },
+                  {
+                    key: "billedCents",
+                    color: CHART.won,
+                    text: `No recorte: ${formatBrl(running)}`,
+                  },
+                ],
+              };
+            }}
+          />
+        </ChartCard>
+      </div>
+    </div>
+  );
+}
+
 function PainelNumbersBlock({
   m,
   crm,
@@ -645,6 +807,7 @@ function PainelNumbersBlock({
         />
       ) : (
         <>
+          <PainelHistory m={m} callGoal={callGoal} />
           <div>
             <SectionTitle>Funil</SectionTitle>
             <div className="mt-3 grid items-stretch gap-3 lg:grid-cols-2">
